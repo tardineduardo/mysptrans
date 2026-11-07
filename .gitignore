@@ -1,0 +1,9 @@
+sptrans_token.txt
+.env
+.cookie*
+resultados/
+demonstracao/
+__pycache__/
+*.pyc
+.DS_Store
+.env.*
