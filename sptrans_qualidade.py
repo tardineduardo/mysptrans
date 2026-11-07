@@ -22,8 +22,10 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
+from sptrans_endpoints import ENDPOINTS, KMZ_PATHS, VALID_QUALITIES, EndpointSweep, inspect_json, inspect_kmz
+
 BASE = "https://api.olhovivo.sptrans.com.br/v2.1"
-VERSION = "1.0"
+VERSION = "1.1"
 UTC = timezone.utc
 SAFE_HEADERS = {
     "date", "content-type", "content-encoding", "content-length",
@@ -80,6 +82,9 @@ def inspect_body(body, endpoint, status=200, complete=True):
         return result, None, {}
     if status != 200:
         return result, None, {}
+    if endpoint in KMZ_PATHS:
+        result.update(inspect_kmz(body))
+        return result, None, {}
     try:
         obj = json.loads(body)
     except (ValueError, UnicodeDecodeError):
@@ -91,15 +96,19 @@ def inspect_body(body, endpoint, status=200, complete=True):
     if endpoint == "/Login/Autenticar":
         result["quality"] = "auth_ok" if obj is True else "auth_rejected"
         return result, obj, {}
-    if endpoint == "/Linha/Buscar":
-        result["quality"] = "catalog_ok" if isinstance(obj, list) else "invalid_schema"
+    extra = inspect_json(obj, endpoint)
+    if extra is not None:
+        result.update(extra)
+        return result, obj, {}
+    if endpoint not in ("/Posicao", "/Posicao/Linha", "/Posicao/Garagem"):
+        result["quality"] = "unsupported_schema"
         return result, obj, {}
     if not isinstance(obj, dict) or not isinstance(obj.get("hr"), str):
         result["quality"] = "invalid_schema"
         return result, obj, {}
     issues = Counter()
     vehicles = {}
-    if endpoint == "/Posicao":
+    if endpoint in ("/Posicao", "/Posicao/Garagem"):
         if not isinstance(obj.get("l"), list):
             result["quality"] = "invalid_schema"
             return result, obj, {}
@@ -265,7 +274,7 @@ class Client:
         if params:
             url += "?" + urllib.parse.urlencode(params)
         method = "POST" if auth else "GET"
-        headers = {"User-Agent": "sptrans-quality-probe/" + VERSION, "Accept": "application/json",
+        headers = {"User-Agent": "sptrans-quality-probe/" + VERSION, "Accept": "*/*" if endpoint in KMZ_PATHS else "application/json",
                    "Accept-Encoding": "gzip"}
         request = urllib.request.Request(url, data=b"" if auth else None, method=method, headers=headers)
         started = time.monotonic()
@@ -365,12 +374,12 @@ class Client:
             raise StopCollection("authentication_failed")
         return record
 
-    def get(self, endpoint, params=None, role="snapshot", cycle=None):
+    def get(self, endpoint, params=None, role="snapshot", cycle=None, required=True):
         result = self.fetch(endpoint, params, role, cycle)
         if result[0]["status"] == 401:
             self.authenticate()
             result = self.fetch(endpoint, params, role, cycle, retry_of=result[0]["id"])
-            if result[0]["status"] == 401:
+            if result[0]["status"] == 401 and required:
                 raise StopCollection("unauthorized_after_reauthentication")
         return result
 
@@ -482,6 +491,79 @@ def write_csv(path, rows, fields):
         for row in rows:
             writer.writerow({key: json.dumps(value, ensure_ascii=False) if isinstance(value, (dict, list)) else value
                              for key, value in row.items() if key in fields})
+
+
+def endpoint_report(folder, manifest):
+    """Índice de todas as tentativas e cobertura do inventário, inclusive pendências."""
+    report_dir = folder / "analise"
+    survey = manifest.get("endpoint_survey", {})
+    endpoints = {}
+    def entry(endpoint):
+        if endpoint not in endpoints:
+            endpoints[endpoint] = {
+                "endpoint": endpoint, "attempts": 0, "saved_bodies": 0, "complete_bodies": 0,
+                "valid_responses": 0, "last_status": None, "last_quality": None,
+                "received_body_bytes": 0, "decompressed_body_bytes": 0, "saved_gzip_file_bytes": 0,
+                "quality_counts": Counter(), "first_body_file": None, "first_valid_body_file": None,
+                "pending_variants": [], "unavailable_variants": [],
+            }
+        return endpoints[endpoint]
+    for endpoint in survey.get("expected_endpoints", []):
+        entry(endpoint)
+    for job in survey.get("jobs", []):
+        row = entry(job["endpoint"])
+        if job["state"] in ("pending", "missing_parameters"):
+            row["pending_variants"].append({"job": job["name"], "reason": job["state"],
+                                             "missing": job.get("missing", [])})
+        if job["state"] == "unavailable_this_run":
+            row["unavailable_variants"].append({"job": job["name"], "status": job.get("last_status")})
+    fields = ["request_id", "started_at_utc", "method", "endpoint", "params", "role", "status", "quality",
+              "body_complete", "content_type", "content_encoding", "received_body_bytes",
+              "decompressed_body_bytes", "saved_gzip_file_bytes", "latency_s", "body_file", "wire_sha256"]
+    with (report_dir / "requisicoes.csv").open("w", newline="", encoding="utf-8-sig") as output:
+        writer = csv.DictWriter(output, fieldnames=fields)
+        writer.writeheader()
+        with (folder / "requests.jsonl").open(encoding="utf-8") as stream:
+            for text in stream:
+                try:
+                    record = json.loads(text)
+                except ValueError:
+                    continue
+                row = entry(record["endpoint"])
+                row["attempts"] += 1
+                row["saved_bodies"] += bool(record.get("body_file"))
+                row["complete_bodies"] += bool(record.get("body_file") and record.get("body_complete"))
+                valid = record.get("quality") in VALID_QUALITIES
+                row["valid_responses"] += valid
+                row["last_status"] = record["status"]
+                row["last_quality"] = record["quality"]
+                row["quality_counts"][record["quality"]] += 1
+                for target, source in (("received_body_bytes", "wire_bytes"),
+                                       ("decompressed_body_bytes", "decoded_bytes"),
+                                       ("saved_gzip_file_bytes", "saved_bytes")):
+                    row[target] += record.get(source) or 0
+                if not row["first_body_file"] and record.get("body_file"):
+                    row["first_body_file"] = record["body_file"]
+                if valid and not row["first_valid_body_file"]:
+                    row["first_valid_body_file"] = record.get("body_file")
+                writer.writerow({
+                    "request_id": record["id"], "started_at_utc": record["started_at"],
+                    "method": record["method"], "endpoint": record["endpoint"],
+                    "params": json.dumps(record["params"], ensure_ascii=False), "role": record["role"],
+                    "status": record["status"], "quality": record["quality"],
+                    "body_complete": record.get("body_complete"),
+                    "content_type": record["headers"].get("content-type"),
+                    "content_encoding": record["headers"].get("content-encoding", "identity"),
+                    "received_body_bytes": record.get("wire_bytes"), "decompressed_body_bytes": record.get("decoded_bytes"),
+                    "saved_gzip_file_bytes": record.get("saved_bytes"), "latency_s": record["latency_s"],
+                    "body_file": record.get("body_file"), "wire_sha256": record.get("wire_sha256"),
+                })
+    rows = [endpoints[key] for key in sorted(endpoints)]
+    if rows:
+        write_csv(report_dir / "endpoints.csv", rows, list(rows[0]))
+    else:
+        write_csv(report_dir / "endpoints.csv", [], ["endpoint", "attempts"])
+    return rows
 
 
 def analyze(folder):
@@ -684,6 +766,7 @@ def analyze(folder):
             "p50_bytes": percentile(histogram, .5), "p95_bytes": percentile(histogram, .95),
             "exactly_4_bytes": histogram.get(4, 0),
         }
+    summary["endpoint_coverage"] = endpoint_report(folder, manifest)
     atomic_json(report_dir / "resumo.json", summary)
     write_csv(report_dir / "tamanhos_posicao.csv", size_rows, [
         "request_id", "started_at_utc", "role", "status", "quality", "body_complete", "content_encoding",
@@ -782,6 +865,20 @@ def analyze(folder):
         "saídas de terminal ou cumprimento de programação.",
         "\nMetadados JSONL ilegíveis ignorados: %s. Consulte requests.jsonl para cada resposta e erro." % damaged_rows,
     ]
+    if manifest.get("endpoint_survey"):
+        lines.extend([
+            "\n## Cobertura dos endpoints\n",
+            "Amostra de parâmetros; não varre todas as linhas, paradas e empresas. "
+            "Uma resposta salva pode ser null, erro, vazia ou incompleta. "
+            "Validação estrutural não garante disponibilidade nem completude dos dados.",
+            "\n| Endpoint | Tentativas | Corpos salvos | Estrutura válida | Último status |",
+            "| --- | ---: | ---: | ---: | --- |",
+        ])
+        for row in summary["endpoint_coverage"]:
+            lines.append("| %s | %s | %s | %s | %s |" % (
+                row["endpoint"], row["attempts"], row["saved_bodies"], row["valid_responses"], row["last_status"]))
+        lines.append("\nConsulte endpoints.csv para pendências e qualidade, requisicoes.csv para parâmetros, "
+                     "tamanhos e caminhos de cada corpo; manifest.json detalha as variantes e sua descoberta.")
     (report_dir / "resumo.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return summary
 
@@ -811,11 +908,14 @@ def collect(args):
         "duration_s": duration, "interval_s": args.intervalo,
         "compare_every_s": args.comparar_a_cada, "automatic_lines": args.auto_linhas,
         "manual_lines": manual_lines, "max_start_rate_per_s": 1, "max_body_storage_GiB": args.max_gb,
-        "timeout_s": args.timeout,
+        "timeout_s": args.timeout, "all_endpoints": args.todos_endpoints,
+        "catalog_interval_s": args.catalogos_a_cada, "live_interval_s": args.dados_a_cada,
+        "kmz_interval_s": args.kmz_a_cada, "line_search": args.busca_linha, "stop_search": args.busca_parada,
     }
     folder = new_folder(args.saida)
     store = Store(folder, config)
     client = Client(token, store, args.timeout, args.max_gb)
+    survey = EndpointSweep(store, args) if args.todos_endpoints and args.command == "coletar" else None
     reason = "completed"
     exit_code = 0
     try:
@@ -839,6 +939,8 @@ def collect(args):
             client.wait_until(next_tick)
             cycle += 1
             record, obj, _ = client.get("/Posicao", role="snapshot", cycle=cycle)
+            if survey:
+                survey.observe(record, obj)
             if not selected and record["quality"] == "ok" and args.auto_linhas:
                 selected = choose_lines(obj, args.auto_linhas)
                 store.select_lines(selected)
@@ -861,6 +963,15 @@ def collect(args):
                 skipped = math.floor((now - next_tick) / args.intervalo) + 1
                 store.event("skipped_schedule_slots", count=skipped)
                 next_tick += skipped * args.intervalo
+            if survey:
+                while time.monotonic() < min(next_tick, client.deadline):
+                    if survey.step(client, next_tick):
+                        continue
+                    now = time.monotonic()
+                    wake = max(now, survey.next_due(), client.next_start, client.cooldown)
+                    if wake + 2 >= min(next_tick, client.deadline):
+                        break
+                    client.wait_until(wake)
     except KeyboardInterrupt:
         reason = "interrupted_by_user"
     except StopCollection as exc:
@@ -930,6 +1041,12 @@ def parser():
         s.add_argument("--comparar-a-cada", type=float, default=60)
         s.add_argument("--linhas", help="IDs cl separados por vírgula, no máximo 4; não são letreiros")
         s.add_argument("--auto-linhas", type=int, default=2)
+        s.add_argument("--todos-endpoints", action="store_true", help="arquivar também catálogos, previsões, garagens e KMZ")
+        s.add_argument("--busca-linha", default="8000", help="termo do catálogo de linhas para a amostra adicional")
+        s.add_argument("--busca-parada", default="Afonso", help="termo do catálogo de paradas para a amostra adicional")
+        s.add_argument("--catalogos-a-cada", type=float, default=21600, help="intervalo dos catálogos em segundos (padrão: 6 h)")
+        s.add_argument("--dados-a-cada", type=float, default=60, help="intervalo das previsões, garagem e posição por linha amostral")
+        s.add_argument("--kmz-a-cada", type=float, default=300, help="intervalo dos mapas de velocidade em segundos")
         s.add_argument("--timeout", type=float, default=15)
         s.add_argument("--max-gb", type=float, default=8, help="limite dos corpos compactados, em GiB")
         if name == "linhas":
@@ -967,6 +1084,8 @@ def main(argv=None):
                         if args.salvar:
                             Path(args.salvar).write_bytes(body)
                             print("Corpo exportado: %s (%s bytes)" % (args.salvar, len(body)))
+                        elif record["endpoint"] in KMZ_PATHS:
+                            print("Corpo KMZ/binário: %s bytes. Use --salvar resposta.kmz para exportar." % len(body))
                         else:
                             print(body.decode("utf-8", errors="replace"))
                         return 0
@@ -978,8 +1097,13 @@ def main(argv=None):
                 p.error("--auto-linhas deve estar entre 0 e 4.")
             if any(x is not None and (not math.isfinite(x) or x <= 0)
                    for x in (args.horas, args.minutos, args.timeout, args.max_gb,
-                             args.intervalo, args.comparar_a_cada)):
+                             args.intervalo, args.comparar_a_cada, args.catalogos_a_cada,
+                             args.dados_a_cada, args.kmz_a_cada)):
                 p.error("Durações, intervalos e limites devem ser finitos e positivos.")
+            if min(args.catalogos_a_cada, args.dados_a_cada, args.kmz_a_cada) < 60:
+                p.error("Intervalos dos endpoints adicionais devem ser >= 60 s.")
+            if not args.busca_linha.strip() or not args.busca_parada.strip():
+                p.error("Os termos de busca não podem ser vazios.")
             if args.linhas:
                 raw = args.linhas.split(",")
                 if not 1 <= len(raw) <= 4 or any(not x.strip().isdigit() for x in raw):

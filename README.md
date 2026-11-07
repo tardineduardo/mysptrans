@@ -2,14 +2,91 @@
 
 Python 3.9 ou superior, usando somente a biblioteca padrão. Funciona em Linux e macOS. Não precisa instalar pacotes com pip.
 
-Este projeto coleta evidências para quatro perguntas:
+Este projeto arquiva respostas da API e coleta evidências para cinco perguntas:
 
 1. As respostas pequenas de `/Posicao` são `null`, erro ou outro conteúdo?
 2. Qual é o tamanho de **cada resposta** e quanto espaço ela ocupa?
 3. Com que frequência o horário GPS de cada ônibus muda nas amostras?
 4. A consulta geral e a consulta por linha/sentido mostram os mesmos veículos?
+5. Quais endpoints documentados respondem, com quais corpos, parâmetros e tamanhos?
 
-## Começar
+## Coleta ampliada: corpos de todos os endpoints
+
+A opção **`--todos-endpoints`** acrescenta os 16 métodos de consulta da documentação v2.1, além da autenticação. Inclui também as variantes KMZ `BC` e `CB`: são **23 caminhos distintos** no inventário. O coletor tenta as duas variantes de `sentido` na busca de linhas e a consulta de garagem com e sem filtro de linha, quando há códigos disponíveis.
+
+Para atualizar um clone existente, execute `git pull --ff-only` dentro da pasta do projeto. Mantenha `sptrans_qualidade.py` e `sptrans_endpoints.py` juntos.
+
+Validação inicial de 10 minutos:
+
+```bash
+python3 sptrans_qualidade.py coletar --minutos 10 --intervalo 15 --todos-endpoints
+```
+
+Coleta ampliada de 24 horas:
+
+```bash
+python3 sptrans_qualidade.py coletar --horas 24 --intervalo 15 --todos-endpoints
+```
+
+| Método e caminho | Parâmetros / variantes | Agenda no modo ampliado |
+| --- | --- | --- |
+| POST `/Login/Autenticar` | Token protegido | Início e renovação de sessão |
+| GET `/Posicao` | Sem parâmetros | A cada 15 s e após comparações |
+| GET `/Posicao/Linha` | `codigoLinha` | Comparações + amostra adicional a cada 60 s |
+| GET `/Linha/Buscar` | `termosBusca` | Início, depois a cada 6 h |
+| GET `/Linha/BuscarLinhaSentido` | `termosBusca`, `sentido=1` e `2` | Início, depois a cada 6 h |
+| GET `/Parada/Buscar` | `termosBusca` | Início, depois a cada 6 h |
+| GET `/Parada/BuscarParadasPorLinha` | `codigoLinha` | Após descobrir o código, depois a cada 6 h |
+| GET `/Parada/BuscarParadasPorCorredor` | `codigoCorredor` | Após descobrir o código, depois a cada 6 h |
+| GET `/Corredor` | Sem parâmetros | Início, depois a cada 6 h |
+| GET `/Empresa` | Sem parâmetros | Início, depois a cada 6 h |
+| GET `/Posicao/Garagem` | `codigoEmpresa`; variante com `codigoLinha` | Após descobrir códigos, depois a cada 60 s |
+| GET `/Previsao` | Par relacionado de `codigoParada` e `codigoLinha` | Após descobrir códigos, depois a cada 60 s |
+| GET `/Previsao/Linha` | `codigoLinha` | Após descobrir o código, depois a cada 60 s |
+| GET `/Previsao/Parada` | `codigoParada` | Após descobrir o código, depois a cada 60 s |
+| GET `/KMZ`, `/KMZ/BC`, `/KMZ/CB` | Sentido no caminho, sem query string | Início, depois a cada 5 min |
+| GET `/KMZ/Corredor`, `/KMZ/Corredor/BC`, `/KMZ/Corredor/CB` | Sentido no caminho | Início, depois a cada 5 min |
+| GET `/KMZ/OutrasVias`, `/KMZ/OutrasVias/BC`, `/KMZ/OutrasVias/CB` | Sentido no caminho | Início, depois a cada 5 min |
+
+**Cobertura de endpoints não significa consultar todas as combinações de linhas, paradas e empresas.** A consulta geral preserva tudo o que `/Posicao` devolver; as consultas parametrizadas usam uma amostra. Os corpos completos de cada consulta são salvos, inclusive listas inteiras, campos desconhecidos, JSON `null`, HTML de erro e KMZ binário. A exceção é a remoção do token caso ele seja refletido em um corpo de autenticação.
+
+A descoberta começa buscando linha por `8000` e parada por `Afonso` (termos de busca, não IDs presumidos). O primeiro `cl`, `cp`, `cc` e código de empresa válidos retornados alimentam a amostra. `--linhas` dá prioridade ao primeiro código manual para os endpoints adicionais. Se a busca de linhas não trouxer um código, a próxima resposta geral válida pode fornecê-lo. Os parâmetros escolhidos ficam fixos nesta execução; os catálogos continuam sendo arquivados periodicamente.
+
+Para `/Previsao`, o coletor só combina uma linha e uma parada cuja relação tenha sido observada em `/Parada/BuscarParadasPorLinha`, `/Previsao/Linha` ou `/Previsao/Parada`. Para garagem com filtro de linha, usa uma linha observada na própria resposta de garagem da empresa escolhida. Não usa os números ilustrativos da documentação como se fossem IDs confirmados. A documentação informa que o catálogo de paradas contempla paradas de corredores; uma consulta vazia não prova ausência de pontos na linha.
+
+Os termos e intervalos podem ser alterados:
+
+```bash
+python3 sptrans_qualidade.py coletar --horas 24 --todos-endpoints \
+  --busca-linha 8000 --busca-parada Afonso \
+  --catalogos-a-cada 21600 --dados-a-cada 60 --kmz-a-cada 300
+```
+
+Esses intervalos são escolhas do teste, **não limites de uso garantidos pela SPTrans**. As chamadas adicionais são distribuídas nos espaços entre consultas gerais, uma por vez, respeitando o limite global de uma chamada por segundo e o backoff. A primeira varredura leva vários ciclos. Uma chamada lenta pode atrasar a agenda geral; o coletor não consegue interromper imediatamente uma leitura bloqueada. Os intervalos adicionais são contados após concluir cada tentativa, sem compensação em rajadas.
+
+Sem `--todos-endpoints`, o modo anterior continua disponível. Com `--todos-endpoints --auto-linhas 0`, desativam-se as comparações geral–linha–geral, mas mantém-se a amostra de `/Posicao/Linha` do inventário.
+
+### Verificar a cobertura antes das 24 horas
+
+Após o teste curto, abra `analise/resumo.md` e **`analise/endpoints.csv`**. O inventário distingue tentativas, corpos salvos, corpos completos, respostas estruturalmente válidas, último status, qualidades, variantes pendentes e variantes indisponíveis. `catalog_ok` pode ser uma lista vazia; `forecast_empty` também é uma resposta válida vazia. `kmz_container_ok` verifica o contêiner ZIP e a presença de um arquivo KML, sem validar a semântica do mapa nem descompactar seu conteúdo interno.
+
+Se um código necessário não for encontrado, a variante fica como `missing_parameters` e é reavaliada quando novos códigos forem descobertos. Nenhuma requisição fictícia é contabilizada. Se a execução terminar antes da primeira consulta, a variante aparece como `pending`. Falhas de transporte podem não ter corpo; uma resposta interrompida preserva os bytes recebidos e marca a incompletude.
+
+Um endpoint adicional que responder 403 ou 404 fica suspenso nesta execução, com o corpo salvo. Um 401 provoca uma renovação e uma tentativa; se continuar 401, suspende a variante sem encerrar as demais consultas. Isso registra o comportamento observado, sem afirmar que o endpoint foi removido ou que é restrito a todos os usuários. Falha na autenticação em si continua encerrando o coletor. 429 e 5xx mantêm o backoff compartilhado.
+
+**`analise/requisicoes.csv`** tem uma linha por tentativa de qualquer endpoint: parâmetros, tipo de conteúdo, status, qualidade, três medidas de tamanho, hash e caminho do corpo. `requests.jsonl` continua sendo o registro mais completo. As contagens de cobertura usam os metadados da coleta; não são uma auditoria posterior da integridade de todos os arquivos. A exportação verifica o hash, e a análise de posições verifica os corpos que utiliza.
+
+Para recuperar uma resposta KMZ, use o ID indicado na tabela:
+
+```bash
+python3 sptrans_qualidade.py resposta resultados/PASTA_DA_COLETA 123 --salvar mapa.kmz
+```
+
+A exportação retira somente as camadas de gzip de armazenamento/transporte: o KMZ continua sendo um arquivo KMZ. Para respostas JSON, use `--salvar resposta.json`. Escolha a extensão conforme o conteúdo realmente recebido; um erro HTTP de uma rota KMZ pode conter texto.
+
+O modo ampliado aumenta a quantidade de chamadas e o espaço usado. A estimativa antiga de armazenamento considera principalmente `/Posicao`; os tamanhos de previsões, garagens e mapas precisam ser medidos no teste curto. Não existe uma promessa de obter dados úteis de todos os endpoints: disponibilidade, permissões, parâmetros e duração da execução afetam a cobertura registrada.
+
+## Começar (modo original de posições)
 
 Clone o repositório e entre na pasta do projeto:
 
@@ -50,7 +127,7 @@ caffeinate -i python3 sptrans_qualidade.py coletar --horas 24 --intervalo 15
 
 No Linux, ajuste a suspensão nas configurações do sistema. Mantenha o relógio do computador sincronizado para calcular a idade do GPS.
 
-## O que o padrão faz
+## O que o padrão faz sem `--todos-endpoints`
 
 | Configuração | Padrão |
 | --- | --- |
@@ -131,6 +208,8 @@ python3 sptrans_qualidade.py coletar --horas 24 --auto-linhas 0
 | `bodies/AAAA-MM-DD_HH/*.body.gz` | Corpos recebidos preservados e compactados por arquivo |
 | `analise/resumo.md` | Relatório legível |
 | `analise/resumo.json` | Totais estruturados, percentis e resumo de tamanhos |
+| `analise/endpoints.csv` | Cobertura, qualidades, tamanhos acumulados e pendências por endpoint |
+| `analise/requisicoes.csv` | Parâmetros, tamanho e caminho do corpo de todas as tentativas, em qualquer endpoint |
 | `analise/tamanhos_posicao.csv` | Tamanho individual de todas as respostas de `/Posicao` |
 | `analise/cobertura.csv` | Quantidade observada de linhas/sentidos e veículos em cada consulta geral programada |
 | `analise/veiculos.csv` | Atualizações, repetições de timestamp, regressões, idade e reaparições por veículo e linha/sentido |
@@ -145,7 +224,7 @@ Para exportar o corpo da requisição 123 (troque o caminho e o ID pelos reais):
 python3 sptrans_qualidade.py resposta resultados/PASTA_DA_COLETA 123 --salvar resposta_123.json
 ```
 
-Sem `--salvar`, o comando mostra o conteúdo no terminal. Para investigar os 4 bytes, filtre a coluna `decompressed_body_bytes` da tabela de tamanhos, anote o `request_id` e use esse comando.
+Sem `--salvar`, o comando mostra conteúdo textual no terminal; para rotas KMZ, mostra o tamanho e a orientação de exportação. Para investigar os 4 bytes, filtre a coluna `decompressed_body_bytes` da tabela de tamanhos, anote o `request_id` e use esse comando.
 
 ## Como interpretar a qualidade
 
@@ -154,6 +233,10 @@ Sem `--salvar`, o comando mostra o conteúdo no terminal. Para investigar os 4 b
 | `ok` | HTTP 200, JSON com estrutura esperada e veículos com IDs, timestamps com fuso e coordenadas válidos |
 | `empty` | Estrutura esperada, mas sem veículos; não prova ausência de operação |
 | `null` | Corpo JSON `null`, mesmo com HTTP 200 |
+| `catalog_ok` | Catálogo com estrutura esperada; `item_count` indica se está vazio |
+| `forecast_ok` / `forecast_empty` | Estrutura de previsão válida, com ou sem veículos previstos; não valida a precisão da previsão |
+| `kmz_container_ok` | ZIP legível contendo nome de arquivo KML; não valida a semântica do mapa |
+| `invalid_kmz` | Resposta da rota KMZ não reconhecida como contêiner com KML |
 | `invalid_json` | Não é um JSON válido |
 | `invalid_schema` | JSON sem a estrutura necessária |
 | `schema_issues` | Problemas em veículos ou linhas, contagem `qv` divergente ou duplicatas dentro da mesma linha |
@@ -195,10 +278,10 @@ python3 sptrans_qualidade.py demo
 A demonstração inclui `null`, repetição e regressão de timestamp e diferença de veículos entre endpoints. Todos os resultados ficam marcados como sintéticos. Para executar os testes automatizados locais:
 
 ```bash
-python3 -m unittest -v test_sptrans_qualidade.py
+python3 -m unittest discover -v
 ```
 
-Os testes usam dados sintéticos e um servidor HTTP em localhost. Não acessam a SPTrans e não usam seu token.
+Os testes usam dados sintéticos e um servidor HTTP em localhost. Não acessam a SPTrans e não usam seu token. Incluem uma coleta ampliada com relógio simulado, descoberta de parâmetros relacionados, corpos KMZ, acesso negado, previsões nulas, cobertura incompleta e preservação das comparações anteriores.
 
 ## Espaço, falhas e sessão
 
