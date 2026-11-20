@@ -1,6 +1,6 @@
 # mysptrans — Teste de qualidade da API Olho Vivo
 
-Python 3.9 ou superior, usando somente a biblioteca padrão. Funciona em Linux e macOS. Não precisa instalar pacotes com pip.
+Os scripts Python exigem Python 3.9 ou superior e usam somente a biblioteca padrão. Funciona em Linux e macOS. Não precisa instalar pacotes com pip.
 
 Este projeto arquiva respostas da API e coleta evidências para cinco perguntas:
 
@@ -25,6 +25,30 @@ Cada execução substitui esse arquivo. Ele preserva o conteúdo recebido, inclu
 o Python mostra o erro e o arquivo anterior permanece, se existir.
 
 Usa apenas a biblioteca padrão do Python e é independente dos coletores abaixo.
+
+## Consulta simples em C++98
+
+A versão `posicao_simples.cpp` usa libcurl. No Ubuntu/Debian, instale a dependência:
+
+```bash
+sudo apt install libcurl4-openssl-dev
+```
+
+Compile e execute dentro da pasta do repositório:
+
+```bash
+g++ -Wall -Wextra -Werror -std=c++98 posicao_simples.cpp -lcurl -o posicao_simples
+./posicao_simples
+```
+
+Coloque o token em `sptrans_token.txt` nessa pasta. O programa faz um POST de
+autenticação e **um único GET em `/Posicao`**, preservando o cookie em memória.
+Salva o corpo recebido em `posicao.json` e encerra. Cada execução substitui o arquivo.
+
+Os caminhos da versão C++ são relativos à **pasta de execução**.
+Uma falha de autenticação, de rede ou um status HTTP diferente de 200 encerra
+sem substituir a resposta anterior. Uma resposta HTTP 200 contendo `null` é
+salva como recebida. O programa não analisa os dados nem faz novas tentativas.
 
 ## Coleta ampliada: corpos de todos os endpoints
 

@@ -10,3 +10,6 @@ __pycache__/
 
 # Resposta da consulta simples
 /posicao.json
+
+# Executável da consulta C++
+/posicao_simples
