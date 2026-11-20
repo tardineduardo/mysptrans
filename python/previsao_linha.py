@@ -30,6 +30,8 @@ if not token:
     raise SystemExit("O arquivo sptrans_token.txt está vazio.")
 base = "https://api.olhovivo.sptrans.com.br/v2.1"
 sessao = build_opener(HTTPCookieProcessor(CookieJar()), SemRedirecionamento())
+# Identificar o aplicativo nas chamadas de login e de dados.
+sessao.addheaders = [("User-Agent", "mysptrans/1.0 (+https://github.com/tardineduardo/mysptrans)")]
 
 # Parâmetros desta consulta.
 parametros = {}

@@ -175,6 +175,29 @@ com execução direta no Node.js 24 e servidor local, incluindo cookies múltipl
 parâmetros, corpos binários/erros/vazios, gzip, timeouts e ausência de redirecionamento.
 Não foi realizada verificação estática de tipos nem chamada real à SPTrans.
 
+## Login recusado com HTTP 403 e erro 1010
+
+O corpo `error code: 1010` indica bloqueio da Cloudflare baseado na
+identificação do cliente. Esse retorno não confirma que o token seja inválido.
+
+Os exemplos Python enviam `User-Agent: mysptrans/1.0 (+https://github.com/tardineduardo/mysptrans)`
+no login e na consulta, em vez do identificador padrão de `urllib`.
+Essa identificação explícita pode resolver um bloqueio ligado ao cabeçalho,
+mas o resultado depende da configuração do serviço e precisa ser testado na API.
+
+Para testar somente o login, execute na raiz do projeto:
+
+```bash
+python3 python/login_autenticar.py
+```
+
+Abra o arquivo `body` indicado no terminal. O sucesso esperado é HTTP 200 com
+corpo `true`. Se continuar recebendo `1010`, comunique à SPTrans o horário,
+endpoint, status e corpo da resposta, sem publicar seu token. A regra de
+proteção precisa ser analisada pelo administrador da API.
+
+Referência: [Cloudflare — Error 1010](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/).
+
 ## Coletores de testes anteriores
 
 Os programas abaixo mantêm suas opções e seu armazenamento próprio em
