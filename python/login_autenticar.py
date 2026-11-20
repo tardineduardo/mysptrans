@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""POST /Login/Autenticar: uma consulta e um arquivo body."""
+"""POST /Login/Autenticar: uma consulta e salvamento da resposta."""
+
+import json
 
 from datetime import datetime, timezone
 from http.cookiejar import CookieJar
@@ -48,5 +50,18 @@ pasta.mkdir(parents=True, exist_ok=False)
 arquivo = pasta / "body"
 arquivo.write_bytes(corpo)
 print(f"HTTP {status} | {len(corpo)} bytes | {arquivo}")
+
+# Criar também uma cópia legível quando a resposta for JSON válido.
+try:
+    dados = json.loads(corpo)
+except (json.JSONDecodeError, UnicodeDecodeError):
+    pass
+else:
+    arquivo_formatado = pasta / "body_formatado.json"
+    arquivo_formatado.write_text(
+        json.dumps(dados, indent=4, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    print(f"JSON formatado: {arquivo_formatado}")
 if status != 200 or corpo.strip() != b"true":
     raise SystemExit(1)

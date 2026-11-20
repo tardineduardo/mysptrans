@@ -77,7 +77,18 @@ nesse caso, o TypeScript salva o conteúdo descompactado, não os bytes comprimi
 do transporte. Isso serve para JSON, `null`,
 corpos vazios, texto de erro e KMZ binário. Para abrir um KMZ em outro programa,
 você pode copiar o `body` e dar à cópia a extensão `.kmz`, depois de confirmar
-que a resposta contém um KMZ. Os scripts não validam o conteúdo recebido.
+que a resposta contém um KMZ. Os scripts não validam a estrutura esperada pela API.
+
+Nos exemplos Python, uma resposta JSON válida gera automaticamente também
+**`body_formatado.json`** na mesma pasta, com indentação de quatro espaços e
+acentos legíveis. O `body` original é preservado. A formatação usa o módulo
+`json`, o mesmo utilizado por `python3 -m json.tool`, sem executar outro
+comando ou fazer novas requisições.
+
+Isso inclui objetos, listas, `true`, `false` e `null`, inclusive em respostas
+HTTP de erro. Corpos vazios, texto de erro e arquivos KMZ ficam apenas no
+`body`, sem tentar tratá-los como JSON. O terminal informa o caminho da
+cópia formatada quando ela é criada.
 
 O terminal mostra o status HTTP e o caminho salvo. Respostas HTTP de erro
 também são guardadas. Falha de transporte/leitura interrompe a execução sem
