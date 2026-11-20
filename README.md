@@ -1,5 +1,16 @@
 # mysptrans — Exemplos da API Olho Vivo
 
+## Dados GTFS
+
+Os dez arquivos do GTFS fornecido em 20/11/2026 estão descompactados em
+[`data/gtfs/`](data/gtfs/). O conteúdo de cada arquivo foi preservado exatamente
+como no ZIP enviado (`_gtfs(1).zip`).
+
+Para os traçados das linhas, consulte `routes.txt`, `trips.txt` e `shapes.txt`.
+As paradas e sua sequência nas viagens estão em `stops.txt` e `stop_times.txt`.
+O diretório também contém `agency.txt`, `calendar.txt`, `fare_attributes.txt`,
+`fare_rules.txt` e `frequencies.txt`.
+
 ## Uma consulta por execução
 
 Há exemplos independentes em Python, C++98 e TypeScript para cada caminho
