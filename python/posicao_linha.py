@@ -38,8 +38,9 @@ sessao.addheaders = [("User-Agent", "mysptrans/1.0 (+https://github.com/tardined
 # Parâmetros desta consulta.
 parametros = {}
 codigoLinha = input("Código interno da linha (cl): ").strip()
-if not codigoLinha:
-    raise SystemExit("Informe codigoLinha.")
+if not codigoLinha.isascii() or not codigoLinha.isdecimal():
+    raise SystemExit("Informe o código interno numérico (cl), e não o letreiro como 701A-10.")
+codigoLinha = str(int(codigoLinha))
 parametros["codigoLinha"] = codigoLinha
 
 # O login mantém o cookie na sessão.
@@ -58,9 +59,9 @@ status, corpo = consultar(url)
 
 # Uma pasta nova para cada execução. O corpo não é convertido nem comprimido.
 carimbo = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-pasta = Path("responses") / (Path(__file__).name + "_" + carimbo)
+pasta = Path("responses") / f"{Path(__file__).name}_cl_{codigoLinha}_{carimbo}"
 pasta.mkdir(parents=True, exist_ok=False)
-arquivo = pasta / "body"
+arquivo = pasta / f"body_cl_{codigoLinha}"
 arquivo.write_bytes(corpo)
 print(f"HTTP {status} | {len(corpo)} bytes | {arquivo}")
 
@@ -70,7 +71,7 @@ try:
 except (json.JSONDecodeError, UnicodeDecodeError):
     pass
 else:
-    arquivo_formatado = pasta / "body_formatado.json"
+    arquivo_formatado = pasta / f"body_cl_{codigoLinha}_formatado.json"
     arquivo_formatado.write_text(
         json.dumps(dados, indent=4, ensure_ascii=False) + "\n",
         encoding="utf-8",

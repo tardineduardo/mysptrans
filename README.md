@@ -64,11 +64,11 @@ retornar erro, o controlador mostra o erro e continua no próximo ciclo.
 
 Cada execução do script chamado faz seu login e uma consulta de dados.
 A pausa de 10 segundos é entre execuções de `posicao_linha.py`; o login e
-o GET dentro de cada execução continuam consecutivos. Os resultados ficam
-em `responses/posicao.py_<timestamp>/` ou
-`responses/posicao_linha.py_<timestamp>/`, com `body` e, para JSON válido,
-`body_formatado.json`. O diretório atual é preservado: é nele que o token
-é procurado e `responses/` é criada.
+o GET dentro de cada execução continuam consecutivos. O teste geral salva em
+`responses/posicao.py_<timestamp>/`, com `body` e `body_formatado.json` para JSON
+válido. O teste de linhas salva em `responses/posicao_linha.py_cl_<cl>_<timestamp>/`,
+com `body_cl_<cl>` e `body_cl_<cl>_formatado.json` para JSON válido. O diretório
+atual é preservado: é nele que o token é procurado e `responses/` é criada.
 
 Se estiver dentro da pasta `python/`, omita o prefixo `python/` dos comandos
 e mantenha o token nessa pasta. Para rodar o teste geral e o teste de linhas
@@ -106,12 +106,15 @@ UTC de salvamento: microssegundos em Python/C++ e milissegundos em TypeScript:
 responses/posicao.py_20261120T180000123456Z/body
 responses/posicao.cpp_20261120T180001234567Z/body
 responses/posicao.ts_20261120T180002345Z/body
+responses/posicao_linha.py_cl_12345_20261120T180003456789Z/body_cl_12345
+responses/posicao_linha.py_cl_12345_20261120T180003456789Z/body_cl_12345_formatado.json
 ```
 
 A pasta é criada automaticamente. Cada execução cria uma subpasta nova.
 Uma colisão de nome encerra com erro em vez de sobrescrever os dados anteriores.
 
-O arquivo se chama **`body`**, sem extensão: contém o corpo retornado pelo cliente
+O arquivo original se chama **`body`**, ou **`body_cl_<cl>`** em
+`python/posicao_linha.py`, sem extensão: contém o corpo retornado pelo cliente
 HTTP, sem reformatação de JSON, conversão para texto ou compressão local.
 O `fetch` do Node.js descompacta automaticamente uma eventual compressão HTTP;
 nesse caso, o TypeScript salva o conteúdo descompactado, não os bytes comprimidos
@@ -121,15 +124,22 @@ você pode copiar o `body` e dar à cópia a extensão `.kmz`, depois de confirm
 que a resposta contém um KMZ. Os scripts não validam a estrutura esperada pela API.
 
 Nos exemplos Python, uma resposta JSON válida gera automaticamente também
-**`body_formatado.json`** na mesma pasta, com indentação de quatro espaços e
-acentos legíveis. O `body` original é preservado. A formatação usa o módulo
+**`body_formatado.json`**, ou **`body_cl_<cl>_formatado.json`** em
+`python/posicao_linha.py`, na mesma pasta, com indentação de quatro espaços e
+acentos legíveis. O corpo original é preservado. A formatação usa o módulo
 `json`, o mesmo utilizado por `python3 -m json.tool`, sem executar outro
 comando ou fazer novas requisições.
 
 Isso inclui objetos, listas, `true`, `false` e `null`, inclusive em respostas
 HTTP de erro. Corpos vazios, texto de erro e arquivos KMZ ficam apenas no
-`body`, sem tentar tratá-los como JSON. O terminal informa o caminho da
+arquivo original, sem tentar tratá-los como JSON. O terminal informa o caminho da
 cópia formatada quando ela é criada.
+
+O `cl` é incluído na pasta e nos arquivos pelo próprio `python/posicao_linha.py`,
+tanto na execução direta quanto pelo controlador `run_test_posicao_linha.py`.
+O valor é validado como numérico e normalizado antes da consulta. Por exemplo,
+`00123` é consultado e salvo como `123`. Respostas HTTP de erro também recebem
+o `cl` no nome. Arquivos de execuções anteriores não são renomeados.
 
 O terminal mostra o status HTTP e o caminho salvo. Respostas HTTP de erro
 também são guardadas. Falha de transporte/leitura interrompe a execução sem
