@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 .DS_Store
 .env.*
+
+# Resposta da consulta simples
+/posicao.json

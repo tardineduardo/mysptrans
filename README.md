@@ -10,6 +10,22 @@ Este projeto arquiva respostas da API e coleta evidências para cinco perguntas:
 4. A consulta geral e a consulta por linha/sentido mostram os mesmos veículos?
 5. Quais endpoints documentados respondem, com quais corpos, parâmetros e tamanhos?
 
+## Consulta simples: uma única resposta
+
+Coloque seu token em `sptrans_token.txt`, na mesma pasta de `posicao_simples.py`, e execute:
+
+```bash
+python3 posicao_simples.py
+```
+
+O script faz um POST para autenticar e **um único GET em `/Posicao`**.
+Salva o corpo recebido em `posicao.json`, na mesma pasta do script, e encerra.
+Cada execução substitui esse arquivo. Ele preserva o conteúdo recebido, inclusive
+`null`, sem analisar, comprimir ou formatar o JSON. Em caso de erro HTTP ou de rede,
+o Python mostra o erro e o arquivo anterior permanece, se existir.
+
+Usa apenas a biblioteca padrão do Python e é independente dos coletores abaixo.
+
 ## Coleta ampliada: corpos de todos os endpoints
 
 A opção **`--todos-endpoints`** acrescenta os 16 métodos de consulta da documentação v2.1, além da autenticação. Inclui também as variantes KMZ `BC` e `CB`: são **23 caminhos distintos** no inventário. O coletor tenta as duas variantes de `sentido` na busca de linhas e a consulta de garagem com e sem filtro de linha, quando há códigos disponíveis.
