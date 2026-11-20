@@ -2,7 +2,7 @@
 
 ## Uma consulta por execução
 
-Há um exemplo independente em Python e outro em C++98 para cada caminho
+Há exemplos independentes em Python, C++98 e TypeScript para cada caminho
 documentado da API Olho Vivo **v2.1**: 17 métodos contando o login, ou
 23 caminhos ao separar as variantes KMZ `BC` e `CB`.
 
@@ -17,8 +17,9 @@ python3 python/posicao.py
 python3 python/linha_buscar.py
 ```
 
-Quando necessário, o exemplo pede os parâmetros no terminal. Não consulta
-outros endpoints para descobri-los automaticamente.
+Nos exemplos Python e C++, os parâmetros são pedidos no terminal. Nos exemplos
+TypeScript, são argumentos da linha de comando. Nenhum deles consulta outros
+endpoints para descobrir parâmetros automaticamente.
 
 C++98 usa libcurl e funções POSIX de diretórios/horário (Linux e macOS).
 No Ubuntu/Debian, instale a dependência e compile o exemplo desejado:
@@ -33,23 +34,47 @@ g++ -Wall -Wextra -Werror -std=c++98 cpp/posicao.cpp -lcurl -o bin/posicao
 Para outro endpoint, troque o nome do arquivo e do executável. Cada fonte é
 independente, sem biblioteca auxiliar deste repositório.
 
+## Consulta simples em TypeScript
+
+Use **Node.js 24**. Não é necessário instalar pacotes nem compilar antes de executar:
+
+```bash
+node typescript/posicao.ts
+node typescript/linha_buscar.ts "Lapa"
+node typescript/linha_buscar_sentido.ts "Lapa" 1
+```
+
+Os parâmetros seguem a ordem indicada na tabela abaixo. Se faltar um parâmetro
+obrigatório, o programa mostra o comando esperado e encerra sem chamar a API.
+Use os códigos reais obtidos nas consultas anteriores. Em `posicao_garagem.ts`,
+o código da empresa é obrigatório e o código da linha é opcional.
+
+O programa usa o `fetch` do Node.js, copia os cookies de autenticação para a
+consulta e faz apenas um GET. `login_autenticar.ts` faz somente o POST.
+Não há repetição automática nem redirecionamento. A execução nativa do Node
+remove as anotações TypeScript; não realiza verificação estática de tipos.
+
 ## Onde a resposta fica
 
 `responses/` é uma pasta **dentro do projeto**, relativa ao diretório em que
 você executa o programa; não é `/responses` na raiz do sistema operacional.
 O nome da subpasta contém o nome do arquivo-fonte (com a extensão) e o timestamp
-UTC de salvamento, com microssegundos:
+UTC de salvamento: microssegundos em Python/C++ e milissegundos em TypeScript:
 
 ```text
 responses/posicao.py_20261120T180000123456Z/body
 responses/posicao.cpp_20261120T180001234567Z/body
+responses/posicao.ts_20261120T180002345Z/body
 ```
 
 A pasta é criada automaticamente. Cada execução cria uma subpasta nova.
 Uma colisão de nome encerra com erro em vez de sobrescrever os dados anteriores.
 
-O arquivo se chama **`body`**, sem extensão: contém exatamente o corpo recebido,
-sem reformatação, conversão ou compressão local. Isso serve para JSON, `null`,
+O arquivo se chama **`body`**, sem extensão: contém o corpo retornado pelo cliente
+HTTP, sem reformatação de JSON, conversão para texto ou compressão local.
+O `fetch` do Node.js descompacta automaticamente uma eventual compressão HTTP;
+nesse caso, o TypeScript salva o conteúdo descompactado, não os bytes comprimidos
+do transporte. Isso serve para JSON, `null`,
 corpos vazios, texto de erro e KMZ binário. Para abrir um KMZ em outro programa,
 você pode copiar o `body` e dar à cópia a extensão `.kmz`, depois de confirmar
 que a resposta contém um KMZ. Os scripts não validam o conteúdo recebido.
@@ -78,31 +103,31 @@ consultada em 20/11/2026. A lista cobre os métodos documentados da v2.1,
 não endpoints internos nem métodos antigos da v0. A disponibilidade real
 depende da resposta do serviço; documentação não garante sucesso de toda chamada.
 
-| Método | Endpoint | Parâmetros pedidos | Python | C++ |
-| --- | --- | --- | --- | --- |
-| POST | `/Login/Autenticar` | token do arquivo | [login_autenticar.py](python/login_autenticar.py) | [login_autenticar.cpp](cpp/login_autenticar.cpp) |
-| GET | `/Linha/Buscar` | `termosBusca` | [linha_buscar.py](python/linha_buscar.py) | [linha_buscar.cpp](cpp/linha_buscar.cpp) |
-| GET | `/Linha/BuscarLinhaSentido` | `termosBusca`, `sentido` | [linha_buscar_sentido.py](python/linha_buscar_sentido.py) | [linha_buscar_sentido.cpp](cpp/linha_buscar_sentido.cpp) |
-| GET | `/Parada/Buscar` | `termosBusca` | [parada_buscar.py](python/parada_buscar.py) | [parada_buscar.cpp](cpp/parada_buscar.cpp) |
-| GET | `/Parada/BuscarParadasPorLinha` | `codigoLinha` | [paradas_por_linha.py](python/paradas_por_linha.py) | [paradas_por_linha.cpp](cpp/paradas_por_linha.cpp) |
-| GET | `/Parada/BuscarParadasPorCorredor` | `codigoCorredor` | [paradas_por_corredor.py](python/paradas_por_corredor.py) | [paradas_por_corredor.cpp](cpp/paradas_por_corredor.cpp) |
-| GET | `/Corredor` | — | [corredores.py](python/corredores.py) | [corredores.cpp](cpp/corredores.cpp) |
-| GET | `/Empresa` | — | [empresas.py](python/empresas.py) | [empresas.cpp](cpp/empresas.cpp) |
-| GET | `/Posicao` | — | [posicao.py](python/posicao.py) | [posicao.cpp](cpp/posicao.cpp) |
-| GET | `/Posicao/Linha` | `codigoLinha` | [posicao_linha.py](python/posicao_linha.py) | [posicao_linha.cpp](cpp/posicao_linha.cpp) |
-| GET | `/Posicao/Garagem` | `codigoEmpresa`, `codigoLinha` (opcional) | [posicao_garagem.py](python/posicao_garagem.py) | [posicao_garagem.cpp](cpp/posicao_garagem.cpp) |
-| GET | `/Previsao` | `codigoParada`, `codigoLinha` | [previsao.py](python/previsao.py) | [previsao.cpp](cpp/previsao.cpp) |
-| GET | `/Previsao/Linha` | `codigoLinha` | [previsao_linha.py](python/previsao_linha.py) | [previsao_linha.cpp](cpp/previsao_linha.cpp) |
-| GET | `/Previsao/Parada` | `codigoParada` | [previsao_parada.py](python/previsao_parada.py) | [previsao_parada.cpp](cpp/previsao_parada.cpp) |
-| GET | `/KMZ` | — | [kmz.py](python/kmz.py) | [kmz.cpp](cpp/kmz.cpp) |
-| GET | `/KMZ/BC` | — | [kmz_bc.py](python/kmz_bc.py) | [kmz_bc.cpp](cpp/kmz_bc.cpp) |
-| GET | `/KMZ/CB` | — | [kmz_cb.py](python/kmz_cb.py) | [kmz_cb.cpp](cpp/kmz_cb.cpp) |
-| GET | `/KMZ/Corredor` | — | [kmz_corredor.py](python/kmz_corredor.py) | [kmz_corredor.cpp](cpp/kmz_corredor.cpp) |
-| GET | `/KMZ/Corredor/BC` | — | [kmz_corredor_bc.py](python/kmz_corredor_bc.py) | [kmz_corredor_bc.cpp](cpp/kmz_corredor_bc.cpp) |
-| GET | `/KMZ/Corredor/CB` | — | [kmz_corredor_cb.py](python/kmz_corredor_cb.py) | [kmz_corredor_cb.cpp](cpp/kmz_corredor_cb.cpp) |
-| GET | `/KMZ/OutrasVias` | — | [kmz_outras_vias.py](python/kmz_outras_vias.py) | [kmz_outras_vias.cpp](cpp/kmz_outras_vias.cpp) |
-| GET | `/KMZ/OutrasVias/BC` | — | [kmz_outras_vias_bc.py](python/kmz_outras_vias_bc.py) | [kmz_outras_vias_bc.cpp](cpp/kmz_outras_vias_bc.cpp) |
-| GET | `/KMZ/OutrasVias/CB` | — | [kmz_outras_vias_cb.py](python/kmz_outras_vias_cb.py) | [kmz_outras_vias_cb.cpp](cpp/kmz_outras_vias_cb.cpp) |
+| Método | Endpoint | Parâmetros (na ordem dos argumentos TS) | Python | C++ | TypeScript |
+| --- | --- | --- | --- | --- | --- |
+| POST | `/Login/Autenticar` | token do arquivo | [login_autenticar.py](python/login_autenticar.py) | [login_autenticar.cpp](cpp/login_autenticar.cpp) | [login_autenticar.ts](typescript/login_autenticar.ts) |
+| GET | `/Linha/Buscar` | `termosBusca` | [linha_buscar.py](python/linha_buscar.py) | [linha_buscar.cpp](cpp/linha_buscar.cpp) | [linha_buscar.ts](typescript/linha_buscar.ts) |
+| GET | `/Linha/BuscarLinhaSentido` | `termosBusca`, `sentido` | [linha_buscar_sentido.py](python/linha_buscar_sentido.py) | [linha_buscar_sentido.cpp](cpp/linha_buscar_sentido.cpp) | [linha_buscar_sentido.ts](typescript/linha_buscar_sentido.ts) |
+| GET | `/Parada/Buscar` | `termosBusca` | [parada_buscar.py](python/parada_buscar.py) | [parada_buscar.cpp](cpp/parada_buscar.cpp) | [parada_buscar.ts](typescript/parada_buscar.ts) |
+| GET | `/Parada/BuscarParadasPorLinha` | `codigoLinha` | [paradas_por_linha.py](python/paradas_por_linha.py) | [paradas_por_linha.cpp](cpp/paradas_por_linha.cpp) | [paradas_por_linha.ts](typescript/paradas_por_linha.ts) |
+| GET | `/Parada/BuscarParadasPorCorredor` | `codigoCorredor` | [paradas_por_corredor.py](python/paradas_por_corredor.py) | [paradas_por_corredor.cpp](cpp/paradas_por_corredor.cpp) | [paradas_por_corredor.ts](typescript/paradas_por_corredor.ts) |
+| GET | `/Corredor` | — | [corredores.py](python/corredores.py) | [corredores.cpp](cpp/corredores.cpp) | [corredores.ts](typescript/corredores.ts) |
+| GET | `/Empresa` | — | [empresas.py](python/empresas.py) | [empresas.cpp](cpp/empresas.cpp) | [empresas.ts](typescript/empresas.ts) |
+| GET | `/Posicao` | — | [posicao.py](python/posicao.py) | [posicao.cpp](cpp/posicao.cpp) | [posicao.ts](typescript/posicao.ts) |
+| GET | `/Posicao/Linha` | `codigoLinha` | [posicao_linha.py](python/posicao_linha.py) | [posicao_linha.cpp](cpp/posicao_linha.cpp) | [posicao_linha.ts](typescript/posicao_linha.ts) |
+| GET | `/Posicao/Garagem` | `codigoEmpresa`, `codigoLinha` (opcional) | [posicao_garagem.py](python/posicao_garagem.py) | [posicao_garagem.cpp](cpp/posicao_garagem.cpp) | [posicao_garagem.ts](typescript/posicao_garagem.ts) |
+| GET | `/Previsao` | `codigoParada`, `codigoLinha` | [previsao.py](python/previsao.py) | [previsao.cpp](cpp/previsao.cpp) | [previsao.ts](typescript/previsao.ts) |
+| GET | `/Previsao/Linha` | `codigoLinha` | [previsao_linha.py](python/previsao_linha.py) | [previsao_linha.cpp](cpp/previsao_linha.cpp) | [previsao_linha.ts](typescript/previsao_linha.ts) |
+| GET | `/Previsao/Parada` | `codigoParada` | [previsao_parada.py](python/previsao_parada.py) | [previsao_parada.cpp](cpp/previsao_parada.cpp) | [previsao_parada.ts](typescript/previsao_parada.ts) |
+| GET | `/KMZ` | — | [kmz.py](python/kmz.py) | [kmz.cpp](cpp/kmz.cpp) | [kmz.ts](typescript/kmz.ts) |
+| GET | `/KMZ/BC` | — | [kmz_bc.py](python/kmz_bc.py) | [kmz_bc.cpp](cpp/kmz_bc.cpp) | [kmz_bc.ts](typescript/kmz_bc.ts) |
+| GET | `/KMZ/CB` | — | [kmz_cb.py](python/kmz_cb.py) | [kmz_cb.cpp](cpp/kmz_cb.cpp) | [kmz_cb.ts](typescript/kmz_cb.ts) |
+| GET | `/KMZ/Corredor` | — | [kmz_corredor.py](python/kmz_corredor.py) | [kmz_corredor.cpp](cpp/kmz_corredor.cpp) | [kmz_corredor.ts](typescript/kmz_corredor.ts) |
+| GET | `/KMZ/Corredor/BC` | — | [kmz_corredor_bc.py](python/kmz_corredor_bc.py) | [kmz_corredor_bc.cpp](cpp/kmz_corredor_bc.cpp) | [kmz_corredor_bc.ts](typescript/kmz_corredor_bc.ts) |
+| GET | `/KMZ/Corredor/CB` | — | [kmz_corredor_cb.py](python/kmz_corredor_cb.py) | [kmz_corredor_cb.cpp](cpp/kmz_corredor_cb.cpp) | [kmz_corredor_cb.ts](typescript/kmz_corredor_cb.ts) |
+| GET | `/KMZ/OutrasVias` | — | [kmz_outras_vias.py](python/kmz_outras_vias.py) | [kmz_outras_vias.cpp](cpp/kmz_outras_vias.cpp) | [kmz_outras_vias.ts](typescript/kmz_outras_vias.ts) |
+| GET | `/KMZ/OutrasVias/BC` | — | [kmz_outras_vias_bc.py](python/kmz_outras_vias_bc.py) | [kmz_outras_vias_bc.cpp](cpp/kmz_outras_vias_bc.cpp) | [kmz_outras_vias_bc.ts](typescript/kmz_outras_vias_bc.ts) |
+| GET | `/KMZ/OutrasVias/CB` | — | [kmz_outras_vias_cb.py](python/kmz_outras_vias_cb.py) | [kmz_outras_vias_cb.cpp](cpp/kmz_outras_vias_cb.cpp) | [kmz_outras_vias_cb.ts](typescript/kmz_outras_vias_cb.ts) |
 
 `BC` significa bairro → centro; `CB`, centro → bairro.
 Para `/Linha/BuscarLinhaSentido`, informe `1` ou `2` em `sentido`.
@@ -122,17 +147,17 @@ se relacionam; eles registram a resposta da API para os valores informados.
 
 ## Arquivos simples já existentes na raiz
 
-`posicao_simples.py` e `posicao_simples.cpp` continuam disponíveis como
+`posicao_simples.py`, `posicao_simples.cpp` e `posicao.ts` estão disponíveis como
 exemplos independentes de `/Posicao` e usam o novo padrão de saída:
 
 ```bash
 python3 posicao_simples.py
+node posicao.ts
 g++ -Wall -Wextra -Werror -std=c++98 posicao_simples.cpp -lcurl -o posicao_simples
 ./posicao_simples
 ```
 
-Eles agora usam `responses/posicao_simples.py_<timestamp>/body` e
-`responses/posicao_simples.cpp_<timestamp>/body`, na pasta de execução.
+Eles usam `responses/<nome_do_arquivo>_<timestamp>/body`, na pasta de execução.
 O antigo `posicao.json`, se existir, não é alterado.
 
 ## Validação dos exemplos simples
@@ -143,6 +168,12 @@ em servidor local, cobrindo Python e C++, caminhos, parâmetros, cookies,
 quantidade de chamadas, respostas binárias/erros/vazias, login recusado,
 ausência de redirecionamento e pastas novas sem sobrescrita.
 Esses testes não usaram token real nem consultaram a SPTrans.
+
+As 24 fontes TypeScript (23 caminhos e o exemplo da raiz) também passaram por
+verificação de sintaxe após remoção dos tipos. Foram aprovados 43 testes funcionais
+com execução direta no Node.js 24 e servidor local, incluindo cookies múltiplos,
+parâmetros, corpos binários/erros/vazios, gzip, timeouts e ausência de redirecionamento.
+Não foi realizada verificação estática de tipos nem chamada real à SPTrans.
 
 ## Coletores de testes anteriores
 
