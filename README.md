@@ -34,6 +34,47 @@ g++ -Wall -Wextra -Werror -std=c++98 cpp/posicao.cpp -lcurl -o bin/posicao
 Para outro endpoint, troque o nome do arquivo e do executável. Cada fonte é
 independente, sem biblioteca auxiliar deste repositório.
 
+## Monitoramento a cada minuto
+
+Os dois controladores abaixo executam os exemplos simples repetidamente, até
+você pressionar **Ctrl+C**. Execute na raiz do projeto, onde está o token:
+
+```bash
+python3 python/run_test_posicao.py
+python3 python/run_test_posicao_linha.py 12345
+python3 python/run_test_posicao_linha.py 12345 67890
+```
+
+Substitua `12345` e `67890` pelos códigos internos reais `cl` das linhas
+e dos sentidos desejados. O controlador de linhas aceita um ou dois códigos
+diferentes e fornece cada código automaticamente ao `input()` de
+`posicao_linha.py`. Letreiros como `701A-10` não são aceitos.
+
+A primeira consulta é imediata. Cada linha mantém seu próprio intervalo
+mínimo de 60 segundos entre os inícios das consultas. Com dois códigos,
+o controlador aguarda **10 segundos após o término de uma consulta** antes
+de consultar a outra linha. Essa pausa também é respeitada na troca entre
+ciclos. O tempo restante até a próxima consulta da mesma linha é aguardado
+automaticamente.
+
+O controlador de `/Posicao` também mantém no mínimo 60 segundos entre os
+inícios. Consultas demoradas podem atrasar as próximas: não há sobreposição
+nem execuções extras para compensar minutos perdidos. Se uma consulta
+retornar erro, o controlador mostra o erro e continua no próximo ciclo.
+
+Cada execução do script chamado faz seu login e uma consulta de dados.
+A pausa de 10 segundos é entre execuções de `posicao_linha.py`; o login e
+o GET dentro de cada execução continuam consecutivos. Os resultados ficam
+em `responses/posicao.py_<timestamp>/` ou
+`responses/posicao_linha.py_<timestamp>/`, com `body` e, para JSON válido,
+`body_formatado.json`. O diretório atual é preservado: é nele que o token
+é procurado e `responses/` é criada.
+
+Se estiver dentro da pasta `python/`, omita o prefixo `python/` dos comandos
+e mantenha o token nessa pasta. Para rodar o teste geral e o teste de linhas
+simultaneamente, use dois terminais. **Ctrl+C** encerra o controlador e a
+consulta em andamento.
+
 ## Consulta simples em TypeScript
 
 Use **Node.js 24**. Não é necessário instalar pacotes nem compilar antes de executar:
