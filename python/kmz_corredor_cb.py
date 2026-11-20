@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""GET /KMZ/Corredor/CB: uma consulta e um arquivo body."""
+
+from datetime import datetime, timezone
+from http.cookiejar import CookieJar
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
+
+
+# Não seguir redirecionamentos: guardar a resposta desta chamada.
+class SemRedirecionamento(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def consultar(requisicao):
+    try:
+        resposta = sessao.open(requisicao, timeout=30)
+    except HTTPError as erro:
+        resposta = erro
+    with resposta:
+        return resposta.code, resposta.read()
+
+
+# Execute na raiz do projeto, onde está sptrans_token.txt.
+token = Path("sptrans_token.txt").read_text(encoding="utf-8").strip()
+if not token:
+    raise SystemExit("O arquivo sptrans_token.txt está vazio.")
+base = "https://api.olhovivo.sptrans.com.br/v2.1"
+sessao = build_opener(HTTPCookieProcessor(CookieJar()), SemRedirecionamento())
+
+# O login mantém o cookie na sessão.
+login = Request(
+    base + "/Login/Autenticar?" + urlencode({"token": token}),
+    data=b"",
+    method="POST",
+)
+status, corpo = consultar(login)
+if status != 200 or corpo.strip() != b"true":
+    raise SystemExit(f"Autenticação recusada (HTTP {status}); consulta não realizada.")
+
+# Uma única requisição de dados.
+url = base + "/KMZ/Corredor/CB"
+status, corpo = consultar(url)
+
+# Uma pasta nova para cada execução. O corpo não é convertido nem comprimido.
+carimbo = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+pasta = Path("responses") / (Path(__file__).name + "_" + carimbo)
+pasta.mkdir(parents=True, exist_ok=False)
+arquivo = pasta / "body"
+arquivo.write_bytes(corpo)
+print(f"HTTP {status} | {len(corpo)} bytes | {arquivo}")
+if status != 200:
+    raise SystemExit(1)

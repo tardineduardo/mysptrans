@@ -1,54 +1,153 @@
-# mysptrans — Teste de qualidade da API Olho Vivo
+# mysptrans — Exemplos da API Olho Vivo
 
-Os scripts Python exigem Python 3.9 ou superior e usam somente a biblioteca padrão. Funciona em Linux e macOS. Não precisa instalar pacotes com pip.
+## Uma consulta por execução
 
-Este projeto arquiva respostas da API e coleta evidências para cinco perguntas:
+Há um exemplo independente em Python e outro em C++98 para cada caminho
+documentado da API Olho Vivo **v2.1**: 17 métodos contando o login, ou
+23 caminhos ao separar as variantes KMZ `BC` e `CB`.
 
-1. As respostas pequenas de `/Posicao` são `null`, erro ou outro conteúdo?
-2. Qual é o tamanho de **cada resposta** e quanto espaço ela ocupa?
-3. Com que frequência o horário GPS de cada ônibus muda nas amostras?
-4. A consulta geral e a consulta por linha/sentido mostram os mesmos veículos?
-5. Quais endpoints documentados respondem, com quais corpos, parâmetros e tamanhos?
+Execute os comandos na raiz do repositório. Coloque seu token no arquivo
+`sptrans_token.txt`, contendo apenas o token. Os exemplos simples leem esse
+arquivo diretamente; não precisam dos coletores maiores.
 
-## Consulta simples: uma única resposta
-
-Coloque seu token em `sptrans_token.txt`, na mesma pasta de `posicao_simples.py`, e execute:
+Python usa apenas a biblioteca padrão (Python 3.9+):
 
 ```bash
-python3 posicao_simples.py
+python3 python/posicao.py
+python3 python/linha_buscar.py
 ```
 
-O script faz um POST para autenticar e **um único GET em `/Posicao`**.
-Salva o corpo recebido em `posicao.json`, na mesma pasta do script, e encerra.
-Cada execução substitui esse arquivo. Ele preserva o conteúdo recebido, inclusive
-`null`, sem analisar, comprimir ou formatar o JSON. Em caso de erro HTTP ou de rede,
-o Python mostra o erro e o arquivo anterior permanece, se existir.
+Quando necessário, o exemplo pede os parâmetros no terminal. Não consulta
+outros endpoints para descobri-los automaticamente.
 
-Usa apenas a biblioteca padrão do Python e é independente dos coletores abaixo.
-
-## Consulta simples em C++98
-
-A versão `posicao_simples.cpp` usa libcurl. No Ubuntu/Debian, instale a dependência:
+C++98 usa libcurl e funções POSIX de diretórios/horário (Linux e macOS).
+No Ubuntu/Debian, instale a dependência e compile o exemplo desejado:
 
 ```bash
 sudo apt install libcurl4-openssl-dev
+mkdir -p bin
+g++ -Wall -Wextra -Werror -std=c++98 cpp/posicao.cpp -lcurl -o bin/posicao
+./bin/posicao
 ```
 
-Compile e execute dentro da pasta do repositório:
+Para outro endpoint, troque o nome do arquivo e do executável. Cada fonte é
+independente, sem biblioteca auxiliar deste repositório.
+
+## Onde a resposta fica
+
+`responses/` é uma pasta **dentro do projeto**, relativa ao diretório em que
+você executa o programa; não é `/responses` na raiz do sistema operacional.
+O nome da subpasta contém o nome do arquivo-fonte (com a extensão) e o timestamp
+UTC de salvamento, com microssegundos:
+
+```text
+responses/posicao.py_20261120T180000123456Z/body
+responses/posicao.cpp_20261120T180001234567Z/body
+```
+
+A pasta é criada automaticamente. Cada execução cria uma subpasta nova.
+Uma colisão de nome encerra com erro em vez de sobrescrever os dados anteriores.
+
+O arquivo se chama **`body`**, sem extensão: contém exatamente o corpo recebido,
+sem reformatação, conversão ou compressão local. Isso serve para JSON, `null`,
+corpos vazios, texto de erro e KMZ binário. Para abrir um KMZ em outro programa,
+você pode copiar o `body` e dar à cópia a extensão `.kmz`, depois de confirmar
+que a resposta contém um KMZ. Os scripts não validam o conteúdo recebido.
+
+O terminal mostra o status HTTP e o caminho salvo. Respostas HTTP de erro
+também são guardadas. Falha de transporte/leitura interrompe a execução sem
+anunciar uma resposta completa; uma falha de gravação pode deixar um arquivo
+parcial e é reportada como erro. Não há repetição automática nem redirecionamento.
+
+## Autenticação e quantidade de chamadas
+
+- `login_autenticar` faz **um POST** e salva a resposta dessa autenticação.
+- Os demais exemplos fazem **um POST de login e um único GET** do endpoint escolhido.
+- O cookie é mantido em memória durante essa execução.
+- Se o login preliminar falhar, o GET não é feito e não há `body` de dados.
+- Para guardar a resposta do próprio login, execute `login_autenticar`.
+- O token e os cookies não são impressos nem gravados como metadados. O corpo
+  da API é preservado sem filtragem; inspecione o conteúdo antes de compartilhar.
+
+## Endpoints e arquivos
+
+Base: `https://api.olhovivo.sptrans.com.br/v2.1`
+
+Fonte: [documentação oficial da SPTrans](https://www.sptrans.com.br/desenvolvedores/api-do-olho-vivo-guia-de-referencia/documentacao-api/),
+consultada em 20/11/2026. A lista cobre os métodos documentados da v2.1,
+não endpoints internos nem métodos antigos da v0. A disponibilidade real
+depende da resposta do serviço; documentação não garante sucesso de toda chamada.
+
+| Método | Endpoint | Parâmetros pedidos | Python | C++ |
+| --- | --- | --- | --- | --- |
+| POST | `/Login/Autenticar` | token do arquivo | [login_autenticar.py](python/login_autenticar.py) | [login_autenticar.cpp](cpp/login_autenticar.cpp) |
+| GET | `/Linha/Buscar` | `termosBusca` | [linha_buscar.py](python/linha_buscar.py) | [linha_buscar.cpp](cpp/linha_buscar.cpp) |
+| GET | `/Linha/BuscarLinhaSentido` | `termosBusca`, `sentido` | [linha_buscar_sentido.py](python/linha_buscar_sentido.py) | [linha_buscar_sentido.cpp](cpp/linha_buscar_sentido.cpp) |
+| GET | `/Parada/Buscar` | `termosBusca` | [parada_buscar.py](python/parada_buscar.py) | [parada_buscar.cpp](cpp/parada_buscar.cpp) |
+| GET | `/Parada/BuscarParadasPorLinha` | `codigoLinha` | [paradas_por_linha.py](python/paradas_por_linha.py) | [paradas_por_linha.cpp](cpp/paradas_por_linha.cpp) |
+| GET | `/Parada/BuscarParadasPorCorredor` | `codigoCorredor` | [paradas_por_corredor.py](python/paradas_por_corredor.py) | [paradas_por_corredor.cpp](cpp/paradas_por_corredor.cpp) |
+| GET | `/Corredor` | — | [corredores.py](python/corredores.py) | [corredores.cpp](cpp/corredores.cpp) |
+| GET | `/Empresa` | — | [empresas.py](python/empresas.py) | [empresas.cpp](cpp/empresas.cpp) |
+| GET | `/Posicao` | — | [posicao.py](python/posicao.py) | [posicao.cpp](cpp/posicao.cpp) |
+| GET | `/Posicao/Linha` | `codigoLinha` | [posicao_linha.py](python/posicao_linha.py) | [posicao_linha.cpp](cpp/posicao_linha.cpp) |
+| GET | `/Posicao/Garagem` | `codigoEmpresa`, `codigoLinha` (opcional) | [posicao_garagem.py](python/posicao_garagem.py) | [posicao_garagem.cpp](cpp/posicao_garagem.cpp) |
+| GET | `/Previsao` | `codigoParada`, `codigoLinha` | [previsao.py](python/previsao.py) | [previsao.cpp](cpp/previsao.cpp) |
+| GET | `/Previsao/Linha` | `codigoLinha` | [previsao_linha.py](python/previsao_linha.py) | [previsao_linha.cpp](cpp/previsao_linha.cpp) |
+| GET | `/Previsao/Parada` | `codigoParada` | [previsao_parada.py](python/previsao_parada.py) | [previsao_parada.cpp](cpp/previsao_parada.cpp) |
+| GET | `/KMZ` | — | [kmz.py](python/kmz.py) | [kmz.cpp](cpp/kmz.cpp) |
+| GET | `/KMZ/BC` | — | [kmz_bc.py](python/kmz_bc.py) | [kmz_bc.cpp](cpp/kmz_bc.cpp) |
+| GET | `/KMZ/CB` | — | [kmz_cb.py](python/kmz_cb.py) | [kmz_cb.cpp](cpp/kmz_cb.cpp) |
+| GET | `/KMZ/Corredor` | — | [kmz_corredor.py](python/kmz_corredor.py) | [kmz_corredor.cpp](cpp/kmz_corredor.cpp) |
+| GET | `/KMZ/Corredor/BC` | — | [kmz_corredor_bc.py](python/kmz_corredor_bc.py) | [kmz_corredor_bc.cpp](cpp/kmz_corredor_bc.cpp) |
+| GET | `/KMZ/Corredor/CB` | — | [kmz_corredor_cb.py](python/kmz_corredor_cb.py) | [kmz_corredor_cb.cpp](cpp/kmz_corredor_cb.cpp) |
+| GET | `/KMZ/OutrasVias` | — | [kmz_outras_vias.py](python/kmz_outras_vias.py) | [kmz_outras_vias.cpp](cpp/kmz_outras_vias.cpp) |
+| GET | `/KMZ/OutrasVias/BC` | — | [kmz_outras_vias_bc.py](python/kmz_outras_vias_bc.py) | [kmz_outras_vias_bc.cpp](cpp/kmz_outras_vias_bc.cpp) |
+| GET | `/KMZ/OutrasVias/CB` | — | [kmz_outras_vias_cb.py](python/kmz_outras_vias_cb.py) | [kmz_outras_vias_cb.cpp](cpp/kmz_outras_vias_cb.cpp) |
+
+`BC` significa bairro → centro; `CB`, centro → bairro.
+Para `/Linha/BuscarLinhaSentido`, informe `1` ou `2` em `sentido`.
+Use o campo `cl` retornado pela busca de linhas como `codigoLinha`;
+ele identifica linha e sentido, e não é o letreiro como `8000-10`.
+
+Para descobrir parâmetros:
+
+1. Execute `linha_buscar` para encontrar `cl`.
+2. Execute `parada_buscar` ou `paradas_por_linha` para encontrar `cp`.
+3. Execute `corredores` para encontrar `cc`, e `empresas` para encontrar o código `c`.
+4. Use linha e parada relacionadas ao testar `previsao`.
+5. Em `posicao_garagem`, pressione Enter no código de linha para omitir esse filtro.
+
+Os exemplos não verificam se o código digitado existe nem se os parâmetros
+se relacionam; eles registram a resposta da API para os valores informados.
+
+## Arquivos simples já existentes na raiz
+
+`posicao_simples.py` e `posicao_simples.cpp` continuam disponíveis como
+exemplos independentes de `/Posicao` e usam o novo padrão de saída:
 
 ```bash
+python3 posicao_simples.py
 g++ -Wall -Wextra -Werror -std=c++98 posicao_simples.cpp -lcurl -o posicao_simples
 ./posicao_simples
 ```
 
-Coloque o token em `sptrans_token.txt` nessa pasta. O programa faz um POST de
-autenticação e **um único GET em `/Posicao`**, preservando o cookie em memória.
-Salva o corpo recebido em `posicao.json` e encerra. Cada execução substitui o arquivo.
+Eles agora usam `responses/posicao_simples.py_<timestamp>/body` e
+`responses/posicao_simples.cpp_<timestamp>/body`, na pasta de execução.
+O antigo `posicao.json`, se existir, não é alterado.
 
-Os caminhos da versão C++ são relativos à **pasta de execução**.
-Uma falha de autenticação, de rede ou um status HTTP diferente de 200 encerra
-sem substituir a resposta anterior. Uma resposta HTTP 200 contendo `null` é
-salva como recebida. O programa não analisa os dados nem faz novas tentativas.
+## Validação dos exemplos simples
+
+Todos os 24 fontes C++ (23 caminhos e o exemplo da raiz) compilaram com
+`-Wall -Wextra -Werror -std=c++98 -lcurl`. Foram verificados 76 casos offline
+em servidor local, cobrindo Python e C++, caminhos, parâmetros, cookies,
+quantidade de chamadas, respostas binárias/erros/vazias, login recusado,
+ausência de redirecionamento e pastas novas sem sobrescrita.
+Esses testes não usaram token real nem consultaram a SPTrans.
+
+## Coletores de testes anteriores
+
+Os programas abaixo mantêm suas opções e seu armazenamento próprio em
+`resultados/`. Eles são separados dos exemplos de consulta única acima.
 
 ## Coleta ampliada: corpos de todos os endpoints
 
@@ -340,4 +439,3 @@ Este cliente usa urllib sem pool de conexões persistentes. Seus tempos de respo
 - [Documentação oficial Olho Vivo, versão 2.1](https://www.sptrans.com.br/desenvolvedores/api-do-olho-vivo-guia-de-referencia/documentacao-api/): endpoints, autenticação, `cl`, `hr`, `ta`, prefixo e coordenadas. Consultada em 07/11/2026.
 - [urllib.request — documentação Python](https://docs.python.org/3/library/urllib.request.html): cliente HTTP, cookies, erros e comportamento de conexões.
 - Medidas do teste anterior: `sptrans_20261105_214912.jsonl`, dentro do ZIP de testes fornecido pelo usuário. Esse arquivo e suas credenciais não estão incluídos neste repositório.
-

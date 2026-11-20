@@ -13,3 +13,7 @@ __pycache__/
 
 # Executável da consulta C++
 /posicao_simples
+
+# Respostas e executáveis dos exemplos independentes
+/responses/
+/bin/

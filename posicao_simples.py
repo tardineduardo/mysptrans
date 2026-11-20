@@ -1,32 +1,56 @@
 #!/usr/bin/env python3
-"""Consulta /Posicao uma vez e salva o corpo da resposta em posicao.json."""
+"""GET /Posicao: uma consulta e um arquivo body."""
 
-import json
+from datetime import datetime, timezone
 from http.cookiejar import CookieJar
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import urlencode
-from urllib.request import HTTPCookieProcessor, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
 
-# 1. Ler o token da mesma pasta deste script.
-pasta = Path(__file__).resolve().parent
-token = (pasta / "sptrans_token.txt").read_text(encoding="utf-8").strip()
+
+# Não seguir redirecionamentos: guardar a resposta desta chamada.
+class SemRedirecionamento(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def consultar(requisicao):
+    try:
+        resposta = sessao.open(requisicao, timeout=30)
+    except HTTPError as erro:
+        resposta = erro
+    with resposta:
+        return resposta.code, resposta.read()
+
+
+# Execute na raiz do projeto, onde está sptrans_token.txt.
+token = Path("sptrans_token.txt").read_text(encoding="utf-8").strip()
+if not token:
+    raise SystemExit("O arquivo sptrans_token.txt está vazio.")
 base = "https://api.olhovivo.sptrans.com.br/v2.1"
+sessao = build_opener(HTTPCookieProcessor(CookieJar()), SemRedirecionamento())
 
-# 2. Autenticar e manter o cookie da sessão.
-sessao = build_opener(HTTPCookieProcessor(CookieJar()))
+# O login mantém o cookie na sessão.
 login = Request(
     base + "/Login/Autenticar?" + urlencode({"token": token}),
     data=b"",
     method="POST",
 )
-with sessao.open(login, timeout=30) as resposta:
-    if json.loads(resposta.read()) is not True:
-        raise SystemExit("Autenticação recusada. Confira o token.")
+status, corpo = consultar(login)
+if status != 200 or corpo.strip() != b"true":
+    raise SystemExit(f"Autenticação recusada (HTTP {status}); consulta não realizada.")
 
-# 3. Fazer uma consulta e salvar a resposta, sem alterar seu conteúdo.
-with sessao.open(base + "/Posicao", timeout=30) as resposta:
-    corpo = resposta.read()
+# Uma única requisição de dados.
+url = base + "/Posicao"
+status, corpo = consultar(url)
 
-arquivo = pasta / "posicao.json"
+# Uma pasta nova para cada execução. O corpo não é convertido nem comprimido.
+carimbo = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+pasta = Path("responses") / (Path(__file__).name + "_" + carimbo)
+pasta.mkdir(parents=True, exist_ok=False)
+arquivo = pasta / "body"
 arquivo.write_bytes(corpo)
-print(f"Resposta salva em {arquivo} ({len(corpo)} bytes).")
+print(f"HTTP {status} | {len(corpo)} bytes | {arquivo}")
+if status != 200:
+    raise SystemExit(1)
