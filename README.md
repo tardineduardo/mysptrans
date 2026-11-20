@@ -1,5 +1,21 @@
 # mysptrans — Exemplos da API Olho Vivo
 
+## Visualizador web em React
+
+A pasta [web/](web/) contém uma interface React/Next.js baseada no [Observatório](https://github.com/42SP-Transcendence/transcendence) para visualizar os `body` salvos pelos scripts: ônibus no mapa, filtros e tabela. Nenhuma consulta à API da SPTrans é feita pela página.
+
+Com Node.js 24 instalado:
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+Abra http://localhost:3000 e escolha uma resposta salva ou um arquivo do computador. O seletor procura `responses/`, `python/responses/`, `cpp/responses/` e `typescript/responses/`. Veja [web/README.md](web/README.md) para os formatos aceitos e onde editar a interface.
+
+
+
 ## Dados GTFS
 
 Os dez arquivos do GTFS fornecido em 20/11/2026 estão descompactados em

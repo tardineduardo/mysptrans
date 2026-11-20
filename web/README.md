@@ -1,0 +1,118 @@
+# Visualizador de respostas da SPTrans
+
+Interface React para visualizar os `body` já salvos pelos scripts do mysptrans. Não faz consultas à API da SPTrans e não precisa do token.
+
+A identidade visual, cabeçalho, rodapé, menu móvel e telas de autenticação foram copiados do [Observatório](https://github.com/42SP-Transcendence/transcendence), commit [80077b4](https://github.com/42SP-Transcendence/transcendence/commit/80077b40f9dc60b325104657d709747151df72df), consultado em 20/11/2026. A página inicial foi adaptada para visualizar as respostas salvas. É uma cópia independente; mudanças futuras na origem não são sincronizadas automaticamente.
+
+## Executar
+
+Use **Node.js 24**. Com nvm, a partir da raiz do repositório:
+
+```bash
+cd web
+nvm install
+nvm use
+npm ci
+npm run dev
+```
+
+Abra **http://localhost:3000**. Se Node.js 24 já estiver instalado, basta executar `npm ci` e `npm run dev` dentro de `web/`.
+
+O servidor escuta somente em `127.0.0.1`. Use Ctrl+C para parar. As alterações no código aparecem no navegador durante o desenvolvimento.
+
+## Visualizar seus dados
+
+1. Escolha um arquivo em **Arquivo no repositório** ou em **Abrir arquivo do computador**. Arquivos sem extensão, como `body` e `body_cl_123`, também funcionam.
+2. Para `/Posicao` e `/Posicao/Linha`, consulte os ônibus no mapa e na tabela. Filtre por linha/sentido, prefixo, `cl` ou nome de terminal. Clique no prefixo na tabela para localizar o ônibus no mapa.
+3. Use **Atualizar arquivos** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
+4. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
+
+O seletor procura automaticamente estas pastas, relativas à raiz do repositório:
+
+```text
+responses/
+python/responses/
+cpp/responses/
+typescript/responses/
+```
+
+Cada uma deve conter as subpastas criadas pelos scripts, por exemplo:
+
+```text
+python/responses/posicao.py_20261120T230000Z/body
+python/responses/posicao_linha.py_cl_123_20261120T230010Z/body_cl_123
+```
+
+O leitor prefere o `body` original quando também existe a cópia `_formatado.json`. Se só existir a cópia formatada, ela é aceita. O limite por arquivo é 32 MB. Os arquivos são apenas lidos; nada é alterado.
+
+Para outra pasta, copie `.env.example` para `.env.local`, configure `RESPONSES_DIR` com o caminho da pasta `responses` e reinicie o servidor. Caminhos relativos são resolvidos a partir de `web/`.
+
+```dotenv
+RESPONSES_DIR=/caminho/para/responses
+```
+
+Um arquivo aberto pelo seletor do computador é lido diretamente pelo navegador e não é enviado ao servidor. Para `/Posicao/Linha`, preserve `cl_123` no nome do arquivo ou da pasta: o código da linha não vem no body desse endpoint. Ao abrir apenas um arquivo chamado `body`, sem esse identificador, a interface apresenta a linha como não informada.
+
+## O que a página mostra
+
+- Ônibus no mapa, com detalhes ao clicar em um ponto.
+- Contagem de registros e de coordenadas válidas, linhas/sentidos e horário de referência `hr`.
+- Tabela com prefixo, letreiro, `cl`, sentido, acessibilidade, captura `ta` e coordenadas.
+- Filtros e paginação de 100 registros; o mapa considera todos os registros filtrados.
+- Horários `ta` convertidos para São Paulo; `hr` é exibido como recebido.
+- Respostas de outros endpoints: tabelas para listas JSON e consulta ao conteúdo completo. Previsões, velocidades e outros formatos ainda não têm visualizações específicas.
+- Bodies vazios de posição, JSON inválido e erros em texto tratados sem simular ônibus ou posições.
+
+Os pontos são da captura escolhida, **não são posições em tempo real**. O mapa-base usa Leaflet e OpenStreetMap e precisa de internet; a leitura dos bodies, filtros e tabelas é local. Não há reprodução temporal, cálculo de atrasos nem desenho das rotas do GTFS nesta versão.
+
+Os campos seguem a [documentação oficial do Olho Vivo](https://www.sptrans.com.br/desenvolvedores/api-do-olho-vivo-guia-de-referencia/documentacao-api/). Em `/Posicao/Linha`, letreiro e sentido não são inventados quando ausentes. Registros sem coordenadas válidas permanecem na tabela.
+
+## Onde editar
+
+| Arquivo | Função |
+| --- | --- |
+| `app/page.tsx` | Página inicial |
+| `components/response-dashboard.tsx` | Seleção de arquivos, filtros e tabela |
+| `components/positions-map.tsx` | Mapa e pontos dos ônibus |
+| `lib/positions.ts` | Leitura dos formatos de posição |
+| `lib/saved-responses.ts` | Busca e leitura dos bodies no servidor |
+| `app/api/responses/route.ts` | Endpoint local de arquivos, sem chamada à SPTrans |
+| `app/layout.tsx` | Estrutura comum |
+| `components/site-header.tsx` e `components/site-footer.tsx` | Cabeçalho e rodapé |
+| `app/globals.css` e `app/tokens.css` | Tailwind e identidade visual |
+
+O frontend usa Next.js App Router, React e TypeScript. As dependências compartilhadas da origem foram copiadas para dentro de `web/`, dispensando o monorepositório, pnpm e Docker. Next.js e sua configuração ESLint foram atualizados de 16.4.4 para 16.4.6 após o aviso de segurança durante a verificação.
+
+## Entrar e criar conta
+
+As telas `/entrar` e `/cadastro` foram preservadas e validam os campos. O backend NestJS e o banco de dados da origem não foram copiados. A visualização dos bodies não exige login.
+
+Sem backend configurado, um formulário válido informa que entrada e cadastro não estão disponíveis neste ambiente. Nenhuma conta ou sessão é criada.
+
+Se quiser conectar posteriormente um backend compatível já em execução, configure em `.env.local`:
+
+```dotenv
+AUTH_API_URL=http://localhost:3001
+```
+
+O valor deve ser a origem do servidor, sem `/api`. Reinicie `npm run dev` depois da alteração; para produção, gere novo build. O Next.js encaminha somente `/api/auth/*`, mantendo `/api/responses` local. O backend precisa expor `signup`, `login`, `me` e `logout` sob `/api/auth/`, conforme o projeto de origem.
+
+Em HTTP local, use o backend em desenvolvimento: em produção ele usa cookies `Secure`, que exigem HTTPS. A variável não inicia o backend nem cria o banco de dados.
+
+O rodapé mantém os links `/privacidade` e `/termos` da origem, mas essas páginas ainda não existem na versão copiada e retornam 404.
+
+## Verificar
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm start
+```
+
+O build usa `next/font/google`, como na origem, e precisa acessar o Google Fonts para baixar as fontes. Depois do build, o Next.js serve esses arquivos localmente.
+
+Os testes incluem os formulários e navegação da origem, interpretação dos bodies, identificação por `cl`, coordenadas inválidas e leitura limitada às pastas de respostas. Fixtures dos testes são sintéticas; a página não carrega dados fictícios por padrão.
+
+Os scripts em `../python/`, `../cpp/` e `../typescript/` continuam independentes. As respostas não devem ser colocadas em `public/`. O token da SPTrans não é necessário nesta interface e não deve ser colocado em variáveis `NEXT_PUBLIC_*`.

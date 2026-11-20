@@ -1,0 +1,91 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { BusPosition } from '../lib/positions';
+import { ResponseDashboard } from './response-dashboard';
+
+vi.mock('next/dynamic', () =>
+({
+  default: () => function MapPreview({ vehicles }: { vehicles: BusPosition[] })
+  {
+    return <div data-testid="map-count">{vehicles.length}</div>;
+  },
+}));
+
+afterEach(() => vi.unstubAllGlobals());
+
+function mockResponses(body: string, name = 'posicao.py_20261120/body')
+{
+  const fetchMock = vi.fn(async (url: string) =>
+  {
+    if (url === '/api/responses')
+    {
+      return new Response(JSON.stringify([{ id: '0/' + name, label: name, bytes: body.length, modifiedAt: '' }]));
+    }
+    return new Response(body);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+async function selectSaved(name: string)
+{
+  await screen.findByRole('button', { name: 'Atualizar arquivos' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Arquivo no repositório' }),
+    { target: { value: '0/' + name } });
+}
+
+describe('visualização dos bodies', () =>
+{
+  it('envia 12 mil posições ao mapa, pagina a tabela e filtra por prefixo', async () =>
+  {
+    const name = 'posicao.py_20261120/body';
+    const body = JSON.stringify({ hr: '20:00', l: [{ c: '701A-10', cl: 123, sl: 1,
+      vs: Array.from({ length: 12000 }, (_, index) =>
+        ({ p: index, a: true, py: -23.5, px: -46.6 })) }] });
+    const fetchMock = mockResponses(body, name);
+    render(<ResponseDashboard />);
+    await selectSaved(name);
+    await screen.findByRole('heading', { name: 'Posições no arquivo' });
+    expect(screen.getByTestId('map-count')).toHaveTextContent('12000');
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(101);
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+    expect(screen.getByText('Página 2 de 120 · 12000 registro(s)')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Buscar linha ou ônibus' }),
+      { target: { value: '11999' } });
+    expect(screen.getByTestId('map-count')).toHaveTextContent('1');
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
+    expect(screen.getByText('Página 1 de 1 · 1 registro(s)')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.every(([url]) => url.startsWith('/api/responses'))).toBe(true);
+  });
+
+  it('identifica cl pelo nome e mostra erro em texto sem manter ônibus antigos', async () =>
+  {
+    const name = 'posicao_linha.py_cl_123_20261120/body_cl_123';
+    mockResponses('{"hr":"20:00","vs":[{"p":999,"py":-23.5,"px":-46.6}]}', name);
+    render(<ResponseDashboard />);
+    await selectSaved(name);
+    await screen.findByRole('heading', { name: 'Posições no arquivo' });
+    expect(within(screen.getByRole('table')).getByText('123')).toBeInTheDocument();
+    const file = new File(['error code: 1010'], 'body');
+    Object.defineProperty(file, 'text', { value: async () => 'error code: 1010' });
+    fireEvent.change(screen.getByLabelText('Abrir arquivo do computador'), { target: { files: [file] } });
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('heading', { name: 'Posições no arquivo' })).not.toBeInTheDocument();
+    expect(screen.getByText('error code: 1010')).toBeInTheDocument();
+  });
+
+  it('aceita uma resposta vazia e apresenta outros endpoints como tabela', async () =>
+  {
+    const name = 'posicao.py_20261120/body';
+    mockResponses('{"hr":"20:00","l":[]}', name);
+    render(<ResponseDashboard />);
+    await selectSaved(name);
+    await screen.findByText('Nenhum ônibus nesta seleção.');
+    const file = new File(['[{"cp":42,"np":"Parada de teste"}]'], 'body');
+    Object.defineProperty(file, 'text', { value: async () => '[{"cp":42,"np":"Parada de teste"}]' });
+    fireEvent.change(screen.getByLabelText('Abrir arquivo do computador'), { target: { files: [file] } });
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Dados recebidos' })).toBeInTheDocument());
+    expect(within(screen.getByRole('table')).getByText('"Parada de teste"')).toBeInTheDocument();
+  });
+});

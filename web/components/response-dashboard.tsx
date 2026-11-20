@@ -1,0 +1,369 @@
+'use client';
+
+import dynamic from 'next/dynamic';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { capturedTime, lineLabel, parseSnapshot, type Snapshot } from '../lib/positions';
+import type { SavedResponse } from '../lib/saved-responses';
+
+const PositionsMap = dynamic(() => import('./positions-map'),
+  { ssr: false, loading: () => <p className="py-12">Carregando mapa…</p> });
+const control = 'border-line bg-surface focus-visible:outline-focus min-h-11 rounded-sm border px-3 py-2 focus-visible:outline-3 focus-visible:outline-offset-2';
+const button = control + ' cursor-pointer font-bold disabled:cursor-default disabled:opacity-50';
+const pageSize = 100;
+
+interface LoadedBody
+{
+  name: string;
+  body: string;
+  snapshot: Snapshot | null;
+  error: string;
+}
+
+function JsonTable({ data }: { data: unknown })
+{
+  if (!Array.isArray(data) || data.length === 0)
+  {
+    return <p className="text-muted">Consulte o conteúdo completo abaixo.</p>;
+  }
+  const rows = data.slice(0, 50);
+  const columns = [...new Set(rows.flatMap((row: unknown) =>
+  {
+    if (typeof row === 'object' && row !== null && !Array.isArray(row))
+    {
+      return Object.keys(row);
+    }
+    return ['valor'];
+  }))];
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="pb-3 text-left">Primeiros {rows.length} de {data.length} registros</caption>
+        <thead><tr>{columns.map((column) => <th className="border-line border-b p-3" key={column}>{column}</th>)}</tr></thead>
+        <tbody>{rows.map((row: unknown, index) =>
+        {
+          let values: Record<string, unknown> = { valor: row };
+          if (typeof row === 'object' && row !== null && !Array.isArray(row))
+          {
+            values = row as Record<string, unknown>;
+          }
+          return <tr key={index}>{columns.map((column) => <td className="border-line max-w-xs border-b p-3 break-words" key={column}>
+            {String(JSON.stringify(values[column]) ?? '—').slice(0, 500)}
+          </td>)}</tr>;
+        })}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function ResponseDashboard()
+{
+  const [files, setFiles] = useState<SavedResponse[]>([]);
+  const [listError, setListError] = useState('');
+  const [loadingList, setLoadingList] = useState(true);
+  const [selectedFile, setSelectedFile] = useState('');
+  const [loaded, setLoaded] = useState<LoadedBody | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [line, setLine] = useState('');
+  const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [selectedBus, setSelectedBus] = useState<string | null>(null);
+  const requestSequence = useRef(0);
+
+  useEffect(() =>
+  {
+    const controller = new AbortController();
+    void fetch('/api/responses', { cache: 'no-store', signal: controller.signal })
+      .then(async (response) =>
+      {
+        if (!response.ok)
+        {
+          throw new Error('Não foi possível listar os arquivos salvos.');
+        }
+        setFiles(await response.json() as SavedResponse[]);
+      })
+      .catch((failure: unknown) =>
+      {
+        if (!controller.signal.aborted)
+        {
+          setListError(failure instanceof Error ? failure.message : 'Falha ao listar arquivos.');
+        }
+      })
+      .finally(() =>
+      {
+        if (!controller.signal.aborted)
+        {
+          setLoadingList(false);
+        }
+      });
+    return () => controller.abort();
+  }, []);
+
+  function showBody(name: string, body: string)
+  {
+    let snapshot: Snapshot | null = null;
+    let parseError = '';
+    try
+    {
+      snapshot = parseSnapshot(body, name);
+    }
+    catch
+    {
+      parseError = 'Este body não contém JSON válido. O texto recebido está disponível abaixo.';
+    }
+    setLoaded({ name, body, snapshot, error: parseError });
+    setLine('');
+    setSearch('');
+    setPage(0);
+    setSelectedBus(null);
+  }
+
+  async function loadSaved(id: string, available = files)
+  {
+    const sequence = ++requestSequence.current;
+    setSelectedFile(id);
+    setError('');
+    setLoaded(null);
+    if (!id)
+    {
+      setBusy(false);
+      return;
+    }
+    setBusy(true);
+    try
+    {
+      const response = await fetch('/api/responses?' + new URLSearchParams({ id }), { cache: 'no-store' });
+      if (!response.ok)
+      {
+        throw new Error('Não foi possível abrir o body. Atualize a lista e confira o arquivo (máximo de 32 MB).');
+      }
+      const body = await response.text();
+      if (sequence === requestSequence.current)
+      {
+        showBody(available.find((file) => file.id === id)?.label ?? id, body);
+      }
+    }
+    catch (failure)
+    {
+      if (sequence === requestSequence.current)
+      {
+        setError(failure instanceof Error ? failure.message : 'Falha ao abrir arquivo.');
+      }
+    }
+    finally
+    {
+      if (sequence === requestSequence.current)
+      {
+        setBusy(false);
+      }
+    }
+  }
+
+  async function refresh()
+  {
+    const sequence = requestSequence.current;
+    setLoadingList(true);
+    setListError('');
+    try
+    {
+      const response = await fetch('/api/responses', { cache: 'no-store' });
+      if (!response.ok)
+      {
+        throw new Error('Não foi possível listar os arquivos salvos.');
+      }
+      const available = await response.json() as SavedResponse[];
+      setFiles(available);
+      if (selectedFile && sequence === requestSequence.current)
+      {
+        await loadSaved(selectedFile, available);
+      }
+    }
+    catch (failure)
+    {
+      setListError(failure instanceof Error ? failure.message : 'Falha ao listar arquivos.');
+    }
+    finally
+    {
+      setLoadingList(false);
+    }
+  }
+
+  async function openLocal(file: File | undefined)
+  {
+    if (!file)
+    {
+      return;
+    }
+    const sequence = ++requestSequence.current;
+    setSelectedFile('');
+    setLoaded(null);
+    setError('');
+    setBusy(true);
+    try
+    {
+      if (file.size > 32 * 1024 * 1024)
+      {
+        throw new Error('Escolha um arquivo de até 32 MB.');
+      }
+      const body = await file.text();
+      if (sequence === requestSequence.current)
+      {
+        showBody(file.name, body);
+      }
+    }
+    catch (failure)
+    {
+      if (sequence === requestSequence.current)
+      {
+        setError(failure instanceof Error ? failure.message : 'Falha ao ler o arquivo.');
+      }
+    }
+    finally
+    {
+      if (sequence === requestSequence.current)
+      {
+        setBusy(false);
+      }
+    }
+  }
+
+  const snapshot = loaded?.snapshot;
+  const vehicles = useMemo(() =>
+  {
+    const query = search.trim().toLowerCase();
+    return (snapshot?.vehicles ?? []).filter((bus) =>
+      (!line || bus.line.key === line) &&
+      [bus.prefix, bus.line.code, bus.line.cl, bus.line.origin, bus.line.destination]
+        .some((value) => value.toLowerCase().includes(query)));
+  }, [snapshot, line, search]);
+  const located = vehicles.filter((bus) => bus.latitude !== null && bus.longitude !== null).length;
+  const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
+  const rows = vehicles.slice(page * pageSize, (page + 1) * pageSize);
+
+  return (
+    <div className="flex min-w-0 flex-col gap-6">
+      <section className="bg-surface border-line flex min-w-0 flex-col gap-4 rounded-lg border p-5" aria-labelledby="source-heading">
+        <h2 id="source-heading" className="font-display text-xl font-bold">Respostas salvas</h2>
+        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
+          <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">
+            Arquivo no repositório
+            <select className={control + ' w-full min-w-0 font-normal'} value={selectedFile}
+              onChange={(event) => void loadSaved(event.target.value)} disabled={loadingList}>
+              <option value="">Selecione um body</option>
+              {files.map((file) => <option key={file.id} value={file.id}>{file.label}</option>)}
+            </select>
+          </label>
+          <button className={button} disabled={loadingList} onClick={() => void refresh()}>
+            {loadingList ? 'Lendo pastas…' : 'Atualizar arquivos'}
+          </button>
+        </div>
+        {!loadingList && files.length === 0 && !listError &&
+          <p className="text-muted">Nenhum body encontrado nas pastas responses. Você também pode abrir um arquivo abaixo.</p>}
+        <label className="flex flex-col gap-2">
+          <span className="font-bold">Abrir arquivo do computador</span>
+          <input className="w-full min-w-0 cursor-pointer text-sm file:mr-3 file:cursor-pointer file:rounded-sm file:border file:px-3 file:py-2"
+            type="file" onChange={(event) =>
+            {
+              void openLocal(event.target.files?.[0]);
+              event.target.value = '';
+            }} />
+        </label>
+        <p className="text-muted text-sm">Os dados vêm do arquivo escolhido. Nenhuma consulta à API da SPTrans é feita por esta página.</p>
+        {listError && <p role="alert">{listError}</p>}
+      </section>
+
+      {busy && <p role="status">Lendo resposta…</p>}
+      {error && <p role="alert">{error}</p>}
+      {!loaded && !busy && !error && <p className="text-muted py-6 text-center">Abra uma resposta para visualizar os dados.</p>}
+      {loaded && <>
+        <p className="text-muted text-sm break-all">Arquivo: {loaded.name}</p>
+        {loaded.error && <p role="alert">{loaded.error}</p>}
+        {snapshot?.isPosition && <>
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {[
+              ['Ônibus no filtro', String(vehicles.length)],
+              ['Com coordenadas válidas', String(located)],
+              ['Linhas/sentidos no arquivo', String(snapshot.lines.length)],
+              ['Horário da resposta (hr)', snapshot.hour || 'Não informado'],
+            ].map(([label, value]) => <div className="bg-surface border-line rounded-md border p-4" key={label}>
+              <dt className="text-muted text-sm">{label}</dt>
+              <dd className="font-display mt-1 text-2xl font-bold">{value}</dd>
+            </div>)}
+          </dl>
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">Linha / sentido
+              <select className={control + ' min-w-0 font-normal'} value={line} onChange={(event) =>
+              {
+                setLine(event.target.value);
+                setPage(0);
+                setSelectedBus(null);
+              }}>
+                <option value="">Todas as linhas</option>
+                {snapshot.lines.map((item) => <option key={item.key} value={item.key}>{lineLabel(item)}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-1 flex-col gap-2 font-bold">Buscar linha ou ônibus
+              <input className={control + ' font-normal'} value={search} placeholder="Prefixo, linha, cl ou terminal"
+                onChange={(event) =>
+                {
+                  setSearch(event.target.value);
+                  setPage(0);
+                  setSelectedBus(null);
+                }} />
+            </label>
+          </div>
+          <section className="bg-surface border-line min-w-0 rounded-lg border p-3" aria-labelledby="map-heading">
+            <h2 id="map-heading" className="font-display p-2 text-xl font-bold">Posições no arquivo</h2>
+            <PositionsMap vehicles={vehicles} selected={selectedBus} />
+            <p className="text-muted px-2 pt-3 text-sm">Mapa-base: OpenStreetMap (requer internet). As posições são da captura salva, não são em tempo real.</p>
+            <p className="text-muted px-2 pt-1 text-sm">Azul: sentido 1 ou não informado · Laranja: sentido 2. Clique em um ponto para consultar o ônibus.</p>
+            {vehicles.length > located && <p className="px-2 pt-2 text-sm">{vehicles.length - located} registro(s) sem coordenadas válidas aparecem apenas na tabela.</p>}
+          </section>
+          <section className="bg-surface border-line min-w-0 rounded-lg border p-5" aria-labelledby="vehicles-heading">
+            <h2 id="vehicles-heading" className="font-display mb-4 text-xl font-bold">Ônibus</h2>
+            <p className="text-muted mb-3 text-sm">Captura (ta) exibida no horário de São Paulo. Sentidos: 1 principal → secundário; 2 secundário → principal.</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead><tr>{['Prefixo', 'Linha', 'cl', 'Sentido', 'Acessível', 'Captura (ta)', 'Latitude / longitude'].map((title) =>
+                  <th key={title} className="border-line border-b p-3 whitespace-nowrap">{title}</th>)}</tr></thead>
+                <tbody>{rows.map((bus) => <tr key={bus.key} className="border-line border-b">
+                  <td className="p-3"><button className="text-ink min-h-11 cursor-pointer font-bold underline underline-offset-4 disabled:cursor-default disabled:no-underline"
+                    disabled={bus.latitude === null || bus.longitude === null} onClick={() =>
+                    {
+                      setSelectedBus(bus.key);
+                      document.getElementById('map-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}>{bus.prefix || 'Não informado'}</button></td>
+                  <td className="p-3 whitespace-nowrap" title={[bus.line.origin, bus.line.destination].filter(Boolean).join(' → ')}>{bus.line.code || 'Não informado'}</td>
+                  <td className="p-3">{bus.line.cl || 'Não informado'}</td>
+                  <td className="p-3">{bus.line.direction || 'Não informado'}</td>
+                  <td className="p-3">{bus.accessible === null ? 'Não informado' : bus.accessible ? 'Sim' : 'Não'}</td>
+                  <td className="p-3 whitespace-nowrap">{capturedTime(bus.capturedAt)}</td>
+                  <td className="p-3 whitespace-nowrap">{bus.latitude ?? '—'} / {bus.longitude ?? '—'}</td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            {vehicles.length === 0 && <p className="py-4">Nenhum ônibus nesta seleção.</p>}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm">Página {page + 1} de {totalPages} · {vehicles.length} registro(s)</p>
+              <div className="flex gap-2">
+                <button className={button} disabled={page === 0} onClick={() => setPage(page - 1)}>Anterior</button>
+                <button className={button} disabled={page + 1 >= totalPages} onClick={() => setPage(page + 1)}>Próxima</button>
+              </div>
+            </div>
+          </section>
+        </>}
+        {snapshot && !snapshot.isPosition && <section className="bg-surface border-line min-w-0 rounded-lg border p-5">
+          <h2 className="font-display mb-3 text-xl font-bold">Dados recebidos</h2>
+          <p className="text-muted mb-4">Este arquivo não tem a estrutura de posições. Listas aparecem em tabela; o conteúdo completo está abaixo.</p>
+          <JsonTable data={snapshot.data} />
+        </section>}
+        <details className="bg-surface border-line min-w-0 rounded-lg border p-5">
+          <summary className="cursor-pointer font-bold">Ver conteúdo completo</summary>
+          <pre className="mt-4 max-h-96 overflow-auto text-xs">{snapshot ? JSON.stringify(snapshot.data, null, 2) : loaded.body}</pre>
+        </details>
+      </>}
+    </div>
+  );
+}
+
