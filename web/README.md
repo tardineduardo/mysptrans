@@ -65,7 +65,7 @@ Um arquivo aberto pelo seletor do computador é lido diretamente pelo navegador 
 
 Os pontos mostram os ônibus na hora da captura. A cor de cada marcador vem de `route_color`, em `data/gtfs/routes.txt`. Os selos **1** e **2** indicam o sentido publicado pela SPTrans. O selo **?** indica sentido desconhecido. Quando não há cor cadastrada, o ponto fica cinza.
 
-Na visão geral, o número indica quantos ônibus foram agrupados. Em grupos com mais de uma cor, o anel mostra a proporção de cada cor. Clique para aproximar ou use **Enquadrar** para voltar ao filtro atual. Ônibus com a mesma coordenada podem ser consultados em uma lista. O mapa de ruas usa OpenStreetMap. Onde as ruas não carregarem, a página pode mostrar o traçado simplificado da rede de ônibus, derivado do GTFS incluído no repositório.
+Cada posição válida tem seu próprio marcador em qualquer zoom. Na visão geral, o número dentro do ponto indica o sentido. Ao aproximar, aparece o ícone de ônibus com o sentido ao lado. Quando dois registros têm coordenadas idênticas, uma haste liga o ícone deslocado à posição original. Clique em um marcador para consultar aquele veículo ou use **Enquadrar** para voltar ao filtro atual. O mapa de ruas usa OpenStreetMap. Onde as ruas não carregarem, a página pode mostrar o traçado simplificado da rede de ônibus, derivado do GTFS incluído no repositório.
 
 Para capturas de `/Posicao/Linha` que informam apenas o `cl`, o mapa consulta o catálogo de linhas e sentidos extraído de uma captura local de `/Posicao`. A página continua lendo os dados salvos no repositório.
 

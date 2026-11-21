@@ -4,8 +4,7 @@ import * as L from 'leaflet';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { MapPosition } from '../lib/line-colors';
-import { groupPositions } from '../lib/map-groups';
-import { addMapMarker, showVehicle } from './map-markers';
+import { addVehicleMarkers, showVehicle } from './map-markers';
 import styles from './positions-map.module.css';
 
 export default function PositionsMap(
@@ -38,6 +37,13 @@ export default function PositionsMap(
     }
     const instance = L.map(container.current, { scrollWheelZoom: false, zoomControl: false })
       .setView([-23.5505, -46.6333], 11);
+    const canvas = container.current;
+    function updateMarkerSize()
+    {
+      canvas.classList.toggle(styles.compact ?? '', instance.getZoom() < 14);
+    }
+    updateMarkerSize();
+    instance.on('zoomend', updateMarkerSize);
     L.control.zoom({ zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(instance);
     L.control.scale({ imperial: false }).addTo(instance);
     const streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -91,36 +97,9 @@ export default function PositionsMap(
     {
       return;
     }
-    const layer = L.layerGroup().addTo(instance);
-    let groupedZoom = -1;
-    let groups: ReturnType<typeof groupPositions<MapPosition>> = [];
-    function draw()
-    {
-      if (!instance)
-      {
-        return;
-      }
-      const zoom = instance.getZoom();
-      if (zoom !== groupedZoom)
-      {
-        groups = groupPositions(vehicles, zoom, (lat, lng) => instance.project([lat, lng], zoom));
-        groupedZoom = zoom;
-      }
-      layer.clearLayers();
-      const visible = instance.getBounds().pad(.12);
-      for (const group of groups)
-      {
-        if (visible.contains(group.center))
-        {
-          addMapMarker(instance, layer, group);
-        }
-      }
-    }
-    draw();
-    instance.on('moveend resize', draw);
+    const layer = addVehicleMarkers(instance, vehicles);
     return () =>
     {
-      instance.off('moveend resize', draw);
       layer.remove();
     };
   }, [vehicles]);
@@ -165,7 +144,6 @@ export default function PositionsMap(
         </> : 'Cor do ponto · linha SPTrans'}</li>
         <li><span className={styles.swatch}>1</span><span className={styles.swatch}>2</span> Sentido</li>
         <li><span className={styles.swatch}>?</span> Sentido desconhecido</li>
-        <li><span className={styles.groupSwatch}>#</span> Ônibus agrupados</li>
       </ul>
       <p className={styles.note}>Linhas sem cor no cadastro aparecem em cinza.{tilesMissing && ' Onde as ruas não carregam, o fundo mostra a rede de ônibus do GTFS.'}</p>
     </div>
