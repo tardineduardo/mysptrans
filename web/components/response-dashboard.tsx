@@ -3,14 +3,17 @@
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { type LineColorCatalog, prepareMapPositions } from '../lib/line-colors';
 import { capturedTime, lineLabel, parseSnapshot, type Snapshot } from '../lib/positions';
 import type { SavedResponse } from '../lib/saved-responses';
+import mapStyles from './positions-map.module.css';
 
 const PositionsMap = dynamic(() => import('./positions-map'),
   { ssr: false, loading: () => <p className="py-12">Carregando mapa…</p> });
 const control = 'border-line bg-surface focus-visible:outline-focus min-h-11 rounded-sm border px-3 py-2 focus-visible:outline-3 focus-visible:outline-offset-2';
 const button = control + ' cursor-pointer font-bold disabled:cursor-default disabled:opacity-50';
 const pageSize = 100;
+const emptyCatalog: LineColorCatalog = { colors: {}, linesByCl: {} };
 
 interface LoadedBody
 {
@@ -65,6 +68,7 @@ export function ResponseDashboard()
   const [loaded, setLoaded] = useState<LoadedBody | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [catalog, setCatalog] = useState<LineColorCatalog | null>(null);
   const [line, setLine] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -229,14 +233,45 @@ export function ResponseDashboard()
   }
 
   const snapshot = loaded?.snapshot;
+  useEffect(() =>
+  {
+    if (!snapshot?.isPosition || snapshot.lines.length === 0 || catalog)
+    {
+      return;
+    }
+    const controller = new AbortController();
+    async function loadCatalog()
+    {
+      try
+      {
+        const response = await fetch('/api/line-colors', { signal: controller.signal });
+        if (response.ok)
+        {
+          const data = await response.json() as LineColorCatalog;
+          if (data.colors && data.linesByCl && !controller.signal.aborted)
+          {
+            setCatalog(data);
+          }
+        }
+      }
+      catch
+      {
+        // The viewer also accepts standalone files without a local line catalog.
+      }
+    }
+    void loadCatalog();
+    return () => controller.abort();
+  }, [snapshot, catalog]);
+
+  const prepared = useMemo(() => prepareMapPositions(snapshot, catalog ?? emptyCatalog), [snapshot, catalog]);
   const vehicles = useMemo(() =>
   {
     const query = search.trim().toLowerCase();
-    return (snapshot?.vehicles ?? []).filter((bus) =>
+    return prepared.vehicles.filter((bus) =>
       (!line || bus.line.key === line) &&
       [bus.prefix, bus.line.code, bus.line.cl, bus.line.origin, bus.line.destination]
         .some((value) => value.toLowerCase().includes(query)));
-  }, [snapshot, line, search]);
+  }, [prepared, line, search]);
   const located = vehicles.filter((bus) => bus.latitude !== null && bus.longitude !== null).length;
   const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
   const rows = vehicles.slice(page * pageSize, (page + 1) * pageSize);
@@ -300,7 +335,7 @@ export function ResponseDashboard()
                 setSelectedBus(null);
               }}>
                 <option value="">Todas as linhas</option>
-                {snapshot.lines.map((item) => <option key={item.key} value={item.key}>{lineLabel(item)}</option>)}
+                {prepared.lines.map((item) => <option key={item.key} value={item.key}>{lineLabel(item)}</option>)}
               </select>
             </label>
             <label className="flex flex-1 flex-col gap-2 font-bold">Buscar linha ou ônibus
@@ -313,12 +348,16 @@ export function ResponseDashboard()
                 }} />
             </label>
           </div>
-          <section className="bg-surface border-line min-w-0 rounded-lg border p-3" aria-labelledby="map-heading">
-            <h2 id="map-heading" className="font-display p-2 text-xl font-bold">Posições no arquivo</h2>
+          <section className={mapStyles.frame} aria-labelledby="map-heading">
+            <div className={mapStyles.toolbar}>
+              <div>
+                <h2 id="map-heading" className={mapStyles.title}>Posições no arquivo</h2>
+                <p className={mapStyles.count}>São Paulo · Captura salva{snapshot.hour && ' às ' + snapshot.hour}</p>
+              </div>
+              <p className={mapStyles.count}>{located.toLocaleString('pt-BR')} ônibus no mapa</p>
+            </div>
             <PositionsMap vehicles={vehicles} selected={selectedBus} />
-            <p className="text-muted px-2 pt-3 text-sm">Mapa-base: OpenStreetMap (requer internet). As posições são da captura salva, não são em tempo real.</p>
-            <p className="text-muted px-2 pt-1 text-sm">Azul: sentido 1 ou não informado · Laranja: sentido 2. Clique em um ponto para consultar o ônibus.</p>
-            {vehicles.length > located && <p className="px-2 pt-2 text-sm">{vehicles.length - located} registro(s) sem coordenadas válidas aparecem apenas na tabela.</p>}
+            {vehicles.length > located && <p className="text-muted px-5 pb-3 text-sm">{vehicles.length - located} registro(s) sem coordenadas válidas aparecem apenas na tabela.</p>}
           </section>
           <section className="bg-surface border-line min-w-0 rounded-lg border p-5" aria-labelledby="vehicles-heading">
             <h2 id="vehicles-heading" className="font-display mb-4 text-xl font-bold">Ônibus</h2>

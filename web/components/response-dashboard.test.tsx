@@ -1,14 +1,14 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { BusPosition } from '../lib/positions';
+import type { MapPosition } from '../lib/line-colors';
 import { ResponseDashboard } from './response-dashboard';
 
 vi.mock('next/dynamic', () =>
 ({
-  default: () => function MapPreview({ vehicles }: { vehicles: BusPosition[] })
+  default: () => function MapPreview({ vehicles }: { vehicles: MapPosition[] })
   {
-    return <div data-testid="map-count">{vehicles.length}</div>;
+    return <div data-testid="map-count" data-color={vehicles[0]?.line.color} data-direction={vehicles[0]?.line.direction}>{vehicles.length}</div>;
   },
 }));
 
@@ -21,6 +21,13 @@ function mockResponses(body: string, name = 'posicao.py_20261120/body')
     if (url === '/api/responses')
     {
       return new Response(JSON.stringify([{ id: '0/' + name, label: name, bytes: body.length, modifiedAt: '' }]));
+    }
+    if (url === '/api/line-colors')
+    {
+      return Response.json({
+        colors: { '701A-10': '#002F6C' },
+        linesByCl: { '123': { code: '701A-10', direction: '2' } },
+      });
     }
     return new Response(body);
   });
@@ -56,7 +63,10 @@ describe('visualização dos bodies', () =>
     expect(screen.getByTestId('map-count')).toHaveTextContent('1');
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
     expect(screen.getByText('Página 1 de 1 · 1 registro(s)')).toBeInTheDocument();
-    expect(fetchMock.mock.calls.every(([url]) => url.startsWith('/api/responses'))).toBe(true);
+    expect(fetchMock.mock.calls.every(([url]) =>
+      url.startsWith('/api/responses') || url === '/api/line-colors')).toBe(true);
+    expect(screen.getByTestId('map-count')).toHaveAttribute('data-color', '#002F6C');
+    expect(screen.getByTestId('map-count')).toHaveAttribute('data-direction', '1');
   });
 
   it('identifica cl pelo nome e mostra erro em texto sem manter ônibus antigos', async () =>
@@ -67,6 +77,13 @@ describe('visualização dos bodies', () =>
     await selectSaved(name);
     await screen.findByRole('heading', { name: 'Posições no arquivo' });
     expect(within(screen.getByRole('table')).getByText('123')).toBeInTheDocument();
+    await within(screen.getByRole('table')).findByText('701A-10');
+    expect(screen.getByRole('option', { name: '701A-10 · cl 123 · sentido 2' })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Buscar linha ou ônibus' }),
+      { target: { value: '701A-10' } });
+    expect(screen.getByTestId('map-count')).toHaveTextContent('1');
+    expect(screen.getByTestId('map-count')).toHaveAttribute('data-color', '#002F6C');
+    expect(screen.getByTestId('map-count')).toHaveAttribute('data-direction', '2');
     const file = new File(['error code: 1010'], 'body');
     Object.defineProperty(file, 'text', { value: async () => 'error code: 1010' });
     fireEvent.change(screen.getByLabelText('Abrir arquivo do computador'), { target: { files: [file] } });
@@ -78,7 +95,7 @@ describe('visualização dos bodies', () =>
   it('aceita uma resposta vazia e apresenta outros endpoints como tabela', async () =>
   {
     const name = 'posicao.py_20261120/body';
-    mockResponses('{"hr":"20:00","l":[]}', name);
+    const fetchMock = mockResponses('{"hr":"20:00","l":[]}', name);
     render(<ResponseDashboard />);
     await selectSaved(name);
     await screen.findByText('Nenhum ônibus nesta seleção.');
@@ -87,5 +104,6 @@ describe('visualização dos bodies', () =>
     fireEvent.change(screen.getByLabelText('Abrir arquivo do computador'), { target: { files: [file] } });
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Dados recebidos' })).toBeInTheDocument());
     expect(within(screen.getByRole('table')).getByText('"Parada de teste"')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/line-colors')).toBe(false);
   });
 });
