@@ -15,6 +15,7 @@ export default function PositionsMap(
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const [layers, setLayers] = useState<GeographySettings>({ roads: true, water: true, green: true, buildings: true });
+  const [showMetro, setShowMetro] = useState(false);
   const [stationNames, setStationNames] = useState(false);
   const [baseFailed, setBaseFailed] = useState(false);
   const geography = useRef<Awaited<ReturnType<typeof loadGeography>> | null>(null);
@@ -52,7 +53,6 @@ export default function PositionsMap(
     instance.on('zoomend', updateMarkerSize);
     L.control.zoom({ zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(instance);
     L.control.scale({ imperial: false }).addTo(instance);
-    addTransitBasemap(instance);
     const controller = new AbortController();
     void loadGeography(instance, currentLayers.current, controller.signal).then((layer) =>
     {
@@ -81,6 +81,14 @@ export default function PositionsMap(
       map.current = null;
     };
   }, []);
+
+  useEffect(() =>
+  {
+    if (map.current)
+    {
+      return addTransitBasemap(map.current, showMetro);
+    }
+  }, [showMetro]);
 
   useEffect(() =>
   {
@@ -162,12 +170,13 @@ export default function PositionsMap(
               setLayers((previous) => ({ ...previous, [key]: checked }));
             }} /> {geographyOptions[key]}
           </label>)}
+        <label><input type="checkbox" checked={showMetro} onChange={(event) => setShowMetro(event.target.checked)} /> Linhas e estações de metrô</label>
         <label><input type="checkbox" checked={stationNames} onChange={(event) => setStationNames(event.target.checked)} /> Nomes das estações</label>
       </fieldset>
     </details>
     <div className={styles.footer}>
       <ul className={styles.legend} aria-label="Legenda do mapa">
-        <li><span aria-hidden="true" className={styles.stationKey} /> Estação de metrô ou trem</li>
+        <li><span aria-hidden="true" className={styles.stationKey} /> {showMetro ? 'Estação de metrô ou trem' : 'Estação de trem'}</li>
         <li>{onlyLine ? <>
           <span aria-hidden="true" className={styles.routeSwatch}
             style={{ '--route-color': onlyLine.color ?? undefined } as CSSProperties} />

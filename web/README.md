@@ -67,9 +67,9 @@ Os pontos mostram os ônibus na hora da captura. A cor de cada marcador vem de `
 
 Cada posição válida tem seu próprio marcador em qualquer zoom. Na visão geral, o número dentro do ponto indica o sentido. Ao aproximar, aparece o ícone de ônibus com o sentido ao lado. Quando dois registros têm coordenadas idênticas, uma haste liga o ícone deslocado à posição original. Clique em um marcador para consultar aquele veículo ou use **Enquadrar** para voltar ao filtro atual.
 
-O fundo usa a geometria vetorial do OpenStreetMap, fornecida pelo OpenFreeMap e desenhada no navegador. Em **Camadas do mapa** é possível ligar ou desligar ruas e avenidas, rios e represas, parques e vegetação, edificações e nomes de estações. O mapa começa sem rótulos cartográficos e sem ícones de pontos de interesse. Os edifícios aparecem a partir do zoom 15. As regras de cor, espessura, zoom e seleção de categorias ficam em `components/osm-geography.ts`.
+O fundo usa a geometria vetorial do OpenStreetMap, fornecida pelo OpenFreeMap e desenhada no navegador. Em **Camadas do mapa** é possível ligar ou desligar ruas e avenidas, rios e represas, parques e vegetação, edificações, linhas e estações de metrô e nomes de estações. O mapa começa sem rótulos cartográficos e sem ícones de pontos de interesse. Os edifícios aparecem a partir do zoom 15. As regras de cor, espessura, zoom e seleção de categorias ficam em `components/osm-geography.ts`.
 
-Os traçados de metrô e trem, os símbolos das estações e os ônibus são camadas independentes. Clicar em uma estação mostra seu nome e suas linhas mesmo com os nomes desativados. A geografia do OSM requer internet. Os dados da SPTrans vêm dos arquivos locais.
+O mapa abre com os ônibus e a rede de trens. Para mostrar também os traçados e as estações de metrô, marque **Linhas e estações de metrô**. A opção **Nomes das estações** afeta somente as estações visíveis. Clicar em uma estação mostra seu nome e suas linhas mesmo com os nomes desativados. A geografia do OSM requer internet. Os dados da SPTrans vêm dos arquivos locais.
 
 Para atualizar a base após trocar o GTFS, rode `python web/scripts/build_network_map.py` na raiz do repositório. O script seleciona as linhas de metrô e trem em `routes.txt`, identifica suas estações por meio de `trips.txt` e `stop_times.txt` e obtém coordenadas e traçados de `stops.txt` e `shapes.txt`.
 

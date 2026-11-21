@@ -4,22 +4,32 @@ import network from '../lib/rail-network.json';
 import styles from './positions-map.module.css';
 
 /** Local GTFS rail geometry is independent from the OSM base and vehicle markers. */
-export function addTransitBasemap(map: L.Map)
+export function addTransitBasemap(map: L.Map, showMetro: boolean)
 {
-  const stationsPane = map.createPane('stations');
+  const stationsPane = map.getPane('stations') ?? map.createPane('stations');
   stationsPane.style.zIndex = '450';
-  map.attributionControl.addAttribution('Rede e estações: <a href="https://www.sptrans.com.br/desenvolvedores/">SPTrans · GTFS</a>');
+  const rail = L.layerGroup([], { attribution: 'Rede e estações: <a href="https://www.sptrans.com.br/desenvolvedores/">SPTrans · GTFS</a>' }).addTo(map);
 
   for (const track of network.tracks)
   {
+    if (track.routeType === '1' && !showMetro)
+    {
+      continue;
+    }
     L.polyline(track.path as L.LatLngTuple[], {
       interactive: false, color: track.color, opacity: .75, weight: 3,
       className: styles.railTrack,
-    }).addTo(map);
+    }).addTo(rail);
   }
 
-  const labels = network.stations.map((station) =>
+  const labels: { location: L.LatLng; label: HTMLSpanElement; lineCount: number }[] = [];
+  for (const station of network.stations)
   {
+    const lines = showMetro ? [...station.trainLines, ...station.metroLines] : station.trainLines;
+    if (lines.length === 0)
+    {
+      continue;
+    }
     const location = L.latLng(station.lat, station.lng);
     const label = document.createElement('span');
     label.textContent = station.name;
@@ -29,15 +39,16 @@ export function addTransitBasemap(map: L.Map)
     const marker = L.marker(location, {
       pane: 'stations', riseOnHover: true,
       icon: L.divIcon({ className: styles.station, html: label, iconSize: [16, 16] }),
-    }).addTo(map);
+    }).addTo(rail);
     marker.getElement()?.setAttribute('aria-label', title);
     const details = document.createElement('div');
     const name = document.createElement('strong');
     name.textContent = station.name;
-    details.append(name, document.createElement('br'), station.lines.join(' · '));
+    details.append(name, document.createElement('br'), lines.join(' · '));
     marker.bindPopup(details);
-    return { location, label, lineCount: station.lines.length };
-  }).sort((a, b) => b.lineCount - a.lineCount);
+    labels.push({ location, label, lineCount: lines.length });
+  }
+  labels.sort((a, b) => b.lineCount - a.lineCount);
 
   function placeLabels()
   {
@@ -79,4 +90,9 @@ export function addTransitBasemap(map: L.Map)
 
   placeLabels();
   map.on('moveend zoomend resize', placeLabels);
+  return () =>
+  {
+    map.off('moveend zoomend resize', placeLabels);
+    rail.remove();
+  };
 }

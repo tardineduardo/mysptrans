@@ -28,14 +28,16 @@ def rail_network(directory):
         if row["route_id"] in routes
     }
 
-    station_lines = defaultdict(set)
+    station_lines = defaultdict(lambda: defaultdict(set))
     for row in rows(directory, "stop_times.txt"):
         trip = trips.get(row["trip_id"])
         if trip:
-            station_lines[row["stop_id"]].add(routes[trip["route_id"]]["route_short_name"])
+            route = routes[trip["route_id"]]
+            station_lines[row["stop_id"]][route["route_type"]].add(route["route_short_name"])
     stations = [
         {"name": row["stop_name"], "lat": float(row["stop_lat"]), "lng": float(row["stop_lon"]),
-         "lines": sorted(station_lines[row["stop_id"]])}
+         "metroLines": sorted(station_lines[row["stop_id"]]["1"]),
+         "trainLines": sorted(station_lines[row["stop_id"]]["2"])}
         for row in rows(directory, "stops.txt") if row["stop_id"] in station_lines
     ]
 
@@ -54,7 +56,7 @@ def rail_network(directory):
         for route_id in sorted(shape_routes[shape_id]):
             key = (route_id, min(path, path[::-1]))
             if key not in drawn:
-                tracks.append({"line": routes[route_id]["route_short_name"],
+                tracks.append({"line": routes[route_id]["route_short_name"], "routeType": routes[route_id]["route_type"],
                                "color": "#" + routes[route_id]["route_color"], "path": path})
                 drawn.add(key)
 
