@@ -65,7 +65,11 @@ Um arquivo aberto pelo seletor do computador é lido diretamente pelo navegador 
 
 Os pontos mostram os ônibus na hora da captura. A cor de cada marcador vem de `route_color`, em `data/gtfs/routes.txt`. Os selos **1** e **2** indicam o sentido publicado pela SPTrans. O selo **?** indica sentido desconhecido. Quando não há cor cadastrada, o ponto fica cinza.
 
-Cada posição válida tem seu próprio marcador em qualquer zoom. Na visão geral, o número dentro do ponto indica o sentido. Ao aproximar, aparece o ícone de ônibus com o sentido ao lado. Quando dois registros têm coordenadas idênticas, uma haste liga o ícone deslocado à posição original. Clique em um marcador para consultar aquele veículo ou use **Enquadrar** para voltar ao filtro atual. O mapa de ruas usa OpenStreetMap. Onde as ruas não carregarem, a página pode mostrar o traçado simplificado da rede de ônibus, derivado do GTFS incluído no repositório.
+Cada posição válida tem seu próprio marcador em qualquer zoom. Na visão geral, o número dentro do ponto indica o sentido. Ao aproximar, aparece o ícone de ônibus com o sentido ao lado. Quando dois registros têm coordenadas idênticas, uma haste liga o ícone deslocado à posição original. Clique em um marcador para consultar aquele veículo ou use **Enquadrar** para voltar ao filtro atual.
+
+O mapa-base mostra os traçados e as estações das linhas de metrô e trem presentes no GTFS do repositório. Os losangos marcam estações. Os nomes aparecem conforme houver espaço na tela. Clique em uma estação para consultar suas linhas. A base usa arquivos locais e funciona sem internet e sem chave de API.
+
+Para atualizar a base após trocar o GTFS, rode `python web/scripts/build_network_map.py` na raiz do repositório. O script seleciona as linhas de metrô e trem em `routes.txt`, identifica suas estações por meio de `trips.txt` e `stop_times.txt` e obtém coordenadas e traçados de `stops.txt` e `shapes.txt`.
 
 Para capturas de `/Posicao/Linha` que informam apenas o `cl`, o mapa consulta o catálogo de linhas e sentidos extraído de uma captura local de `/Posicao`. A página continua lendo os dados salvos no repositório.
 

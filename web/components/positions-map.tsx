@@ -1,18 +1,18 @@
 'use client';
 
 import * as L from 'leaflet';
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef } from 'react';
 
 import type { MapPosition } from '../lib/line-colors';
 import { addVehicleMarkers, showVehicle } from './map-markers';
 import styles from './positions-map.module.css';
+import { addTransitBasemap } from './transit-basemap';
 
 export default function PositionsMap(
   { vehicles, selected }: { vehicles: MapPosition[]; selected: string | null })
 {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
-  const [tilesMissing, setTilesMissing] = useState(false);
   const bounds = useMemo(() =>
   {
     const area = L.latLngBounds([]);
@@ -35,7 +35,7 @@ export default function PositionsMap(
     {
       return;
     }
-    const instance = L.map(container.current, { scrollWheelZoom: false, zoomControl: false })
+    const instance = L.map(container.current, { scrollWheelZoom: false, zoomControl: false, minZoom: 7, maxZoom: 19 })
       .setView([-23.5505, -46.6333], 11);
     const canvas = container.current;
     function updateMarkerSize()
@@ -46,32 +46,13 @@ export default function PositionsMap(
     instance.on('zoomend', updateMarkerSize);
     L.control.zoom({ zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(instance);
     L.control.scale({ imperial: false }).addTo(instance);
-    const streets = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    {
-      maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    });
-    const networkPane = instance.createPane('network');
-    networkPane.style.zIndex = '190'; // Behind the OSM tile pane (200).
-    let hasNetwork = false;
-    streets.on('tileerror', () =>
-    {
-      if (!hasNetwork)
-      {
-        hasNetwork = true;
-        L.imageOverlay('/map/rede-sp.svg', [[-23.92, -46.84], [-23.36, -46.35]],
-          { pane: 'network', interactive: false, alt: 'Rede de ônibus da SPTrans' }).addTo(instance);
-        setTilesMissing(true);
-      }
-    });
-    streets.addTo(instance);
+    addTransitBasemap(instance);
     map.current = instance;
     const observer = new ResizeObserver(() => instance.invalidateSize());
     observer.observe(container.current);
     return () =>
     {
       observer.disconnect();
-      streets.off('tileerror');
       instance.remove();
       map.current = null;
     };
@@ -137,6 +118,7 @@ export default function PositionsMap(
     </div>
     <div className={styles.footer}>
       <ul className={styles.legend} aria-label="Legenda do mapa">
+        <li><span aria-hidden="true" className={styles.stationKey} /> Estação de metrô ou trem</li>
         <li>{onlyLine ? <>
           <span aria-hidden="true" className={styles.routeSwatch}
             style={{ '--route-color': onlyLine.color ?? undefined } as CSSProperties} />
@@ -145,7 +127,7 @@ export default function PositionsMap(
         <li><span className={styles.swatch}>1</span><span className={styles.swatch}>2</span> Sentido</li>
         <li><span className={styles.swatch}>?</span> Sentido desconhecido</li>
       </ul>
-      <p className={styles.note}>Linhas sem cor no cadastro aparecem em cinza.{tilesMissing && ' Onde as ruas não carregam, o fundo mostra a rede de ônibus do GTFS.'}</p>
+      <p className={styles.note}>Linhas sem cor no cadastro aparecem em cinza.</p>
     </div>
   </>;
 }

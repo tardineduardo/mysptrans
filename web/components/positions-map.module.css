@@ -1,5 +1,4 @@
 .frame {
-  --tile-filter: saturate(.38) contrast(.91) brightness(1.055);
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -8,16 +7,6 @@
   border-radius: 1rem;
   background: var(--color-surface);
   color: var(--color-ink);
-}
-
-:global(:root[data-theme='dark']) .frame {
-  --tile-filter: grayscale(.85) invert(1) hue-rotate(180deg) brightness(1.25) contrast(.83);
-}
-
-@media (prefers-color-scheme: dark) {
-  :global(:root:not([data-theme='light'])) .frame {
-    --tile-filter: grayscale(.85) invert(1) hue-rotate(180deg) brightness(1.25) contrast(.83);
-  }
 }
 
 .toolbar,
@@ -88,12 +77,44 @@
   z-index: 0;
   width: 100%;
   height: clamp(25rem, 55vh, 33rem);
-  background: var(--color-surface-2);
+  background: color-mix(in srgb, var(--color-surface) 50%, var(--color-bg));
   font-family: var(--font-sans);
 }
 
-.canvas :global(.leaflet-tile-pane) {
-  filter: var(--tile-filter);
+.railTrack {
+  filter: saturate(.72);
+}
+
+.station { display: grid; place-items: center; }
+.station::before,
+.stationKey {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--color-muted);
+  border-radius: 2px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-surface);
+  transform: rotate(45deg);
+}
+.stationName {
+  position: absolute;
+  top: 50%;
+  left: 18px;
+  transform: translateY(-50%);
+  width: max-content;
+  white-space: nowrap;
+  font: 600 .74rem/1.1 var(--font-sans);
+  color: var(--color-muted);
+  text-shadow: -1px -1px 1px var(--color-surface), 1px -1px 1px var(--color-surface),
+    -1px 1px 1px var(--color-surface), 1px 1px 1px var(--color-surface);
+  pointer-events: none;
+}
+.station:hover .stationName,
+.station:focus-visible .stationName {
+  visibility: visible !important;
+  color: var(--color-ink);
 }
 
 .footer {
