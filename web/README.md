@@ -65,7 +65,7 @@ Um arquivo aberto pelo seletor do computador é lido diretamente pelo navegador 
 
 Os pontos mostram os ônibus na hora da captura. A cor de cada marcador vem de `route_color`, em `data/gtfs/routes.txt`. Os selos **1** e **2** indicam o sentido publicado pela SPTrans. O selo **?** indica sentido desconhecido. Quando não há cor cadastrada, o ponto fica cinza.
 
-Cada posição válida tem seu próprio marcador em qualquer zoom. Na visão geral, o número dentro do ponto indica o sentido. Ao aproximar, aparece o ícone de ônibus com o sentido ao lado. Quando dois registros têm coordenadas idênticas, uma haste liga o ícone deslocado à posição original. Clique em um marcador para consultar aquele veículo ou use **Enquadrar** para voltar ao filtro atual.
+Na visão geral, o número no marcador de um grupo indica quantos ônibus ele contém. Se houver linhas de cores diferentes, o anel mostra a proporção de cada cor. Clique no grupo para aproximar. A partir do zoom 15, cada posição distinta aparece com seu próprio ícone e selo de sentido. Se vários ônibus tiverem exatamente as mesmas coordenadas, clique no número para consultar a lista. Use **Enquadrar** para voltar ao filtro atual.
 
 O fundo usa a geometria vetorial do OpenStreetMap, fornecida pelo OpenFreeMap e desenhada no navegador. Em **Camadas do mapa** é possível ligar ou desligar ruas e avenidas, rios e represas, parques e vegetação, edificações, linhas e estações de metrô e nomes de estações. O mapa começa sem rótulos cartográficos e sem ícones de pontos de interesse. Os edifícios aparecem a partir do zoom 15. As regras de cor, espessura, zoom e seleção de categorias ficam em `components/osm-geography.ts`.
 

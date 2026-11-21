@@ -1,13 +1,14 @@
 import * as L from 'leaflet';
 
 import type { MapPosition } from '../lib/line-colors';
+import { groupPositions, INDIVIDUAL_ZOOM, type MapGroup } from '../lib/map-groups';
 import { capturedTime, lineLabel } from '../lib/positions';
 import styles from './positions-map.module.css';
 
 const neutral = '#63717b';
 const busIcon = '<svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="2.5" width="12" height="13" rx="3"/><path d="M4 10h12M6 16v1.5M14 16v1.5M7 12.8h1m4 0h1"/></svg>';
 
-function element(tag: 'div' | 'strong' | 'p', className: string | undefined, content: string)
+function element(tag: 'div' | 'strong' | 'p' | 'li', className: string | undefined, content: string)
 {
   const node = document.createElement(tag);
   node.className = className ?? '';
@@ -33,7 +34,36 @@ export function showVehicle(map: L.Map, bus: MapPosition)
   L.popup({ offset: [0, -12] }).setLatLng([bus.latitude, bus.longitude]).setContent(box).openOn(map);
 }
 
-// Keep the official fill intact, choosing contrasting ink for the bus icon and direction number.
+function showGroup(map: L.Map, group: MapGroup<MapPosition>)
+{
+  const bounds = L.latLngBounds([]);
+  for (const bus of group.vehicles)
+  {
+    if (bus.latitude !== null && bus.longitude !== null)
+    {
+      bounds.extend([bus.latitude, bus.longitude]);
+    }
+  }
+  if (map.getZoom() < INDIVIDUAL_ZOOM)
+  {
+    // Small groups can jump straight to street level, even at the same coordinates.
+    const zoom = Math.min(16, Math.max(map.getZoom() + 1, map.getBoundsZoom(bounds, false, L.point(80, 80))));
+    map.setView(bounds.getCenter(), zoom);
+    return;
+  }
+  const box = element('div', styles.popupContent, '');
+  box.append(element('strong', styles.popupTitle, group.vehicles.length + ' ônibus no mesmo ponto'));
+  const list = document.createElement('ul');
+  list.className = styles.popupList ?? '';
+  for (const bus of group.vehicles)
+  {
+    list.append(element('li', '', [bus.prefix || 'Sem prefixo', lineLabel(bus.line), capturedTime(bus.capturedAt)].join(' · ')));
+  }
+  box.append(list);
+  L.popup().setLatLng(group.center).setContent(box).openOn(map);
+}
+
+// Keep the official fill intact, choosing contrasting ink for the bus icon or count.
 function markerInk(color: string)
 {
   function channel(offset: number)
@@ -44,53 +74,92 @@ function markerInk(color: string)
   return .2126 * channel(1) + .7152 * channel(3) + .0722 * channel(5) > .179 ? '#101820' : '#fff';
 }
 
+function addMapMarker(map: L.Map, layer: L.LayerGroup, group: MapGroup<MapPosition>)
+{
+  const count = group.vehicles.length;
+  const bus = group.vehicles[0];
+  if (!bus)
+  {
+    return;
+  }
+  const line = bus.line;
+  const badge = directionBadge(line.direction);
+  const palette = new Map<string, number>();
+  for (const member of group.vehicles)
+  {
+    const color = member.line.color ?? neutral;
+    palette.set(color, (palette.get(color) ?? 0) + 1);
+  }
+
+  const size = count === 1 ? 25 : count < 50 ? 32 : 40;
+  const title = count === 1
+    ? 'Ônibus ' + (bus.prefix || 'sem prefixo') + ' · ' + lineLabel(bus.line)
+    : count + ' ônibus agrupados';
+  const marker = L.marker(group.center,
+  {
+    title,
+    icon: L.divIcon({
+      className: count === 1 ? styles.pin : count < 50 ? styles.cluster : styles.clusterLarge,
+      iconSize: [size, size],
+      html: count === 1 ? busIcon + '<span class="' + styles.direction + '">' + badge + '</span>'
+        : '<span>' + count + '</span>',
+    }),
+  }).addTo(layer);
+  const node = marker.getElement();
+  if (node)
+  {
+    node.setAttribute('aria-label', title);
+    if (palette.size === 1)
+    {
+      const color = line.color ?? neutral;
+      node.style.setProperty('--route-color', color);
+      node.style.setProperty('--route-ink', markerInk(color));
+    }
+    else
+    {
+      // A mixed cluster gets a ring showing the proportion of each official color.
+      let cumulative = 0;
+      const stops = [...palette].sort(([a], [b]) => a.localeCompare(b)).map(([color, number]) =>
+      {
+        const start = cumulative;
+        cumulative += number / count * 100;
+        return color + ' ' + start + '% ' + cumulative + '%';
+      });
+      node.className += ' ' + styles.mixed;
+      node.style.backgroundImage = 'conic-gradient(' + stops.join(',') + ')';
+    }
+  }
+  marker.on('click', () => count === 1 ? showVehicle(map, bus) : showGroup(map, group));
+}
+
 export function addVehicleMarkers(map: L.Map, vehicles: MapPosition[])
 {
   const layer = L.layerGroup().addTo(map);
-  const seen = new Map<string, number>();
-  for (const bus of vehicles)
+  let groupedZoom = -1;
+  let groups: ReturnType<typeof groupPositions<MapPosition>> = [];
+  function draw()
   {
-    const { latitude, longitude } = bus;
-    if (latitude === null || longitude === null || !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
-      Math.abs(latitude) > 90 || Math.abs(longitude) > 180)
+    const zoom = map.getZoom();
+    if (zoom !== groupedZoom)
     {
-      continue;
+      groups = groupPositions(vehicles, zoom, (lat, lng) => map.project([lat, lng], zoom));
+      groupedZoom = zoom;
     }
-    const title = 'Ônibus ' + (bus.prefix || 'sem prefixo') + ' · ' + lineLabel(bus.line);
-    const color = bus.line.color ?? neutral;
-    const marker = L.marker([latitude, longitude],
+    layer.clearLayers();
+    const visible = map.getBounds().pad(.12);
+    for (const group of groups)
     {
-      title,
-      // CSS sizes and centers the icon at each zoom level.
-      icon: L.divIcon({
-        className: styles.pin,
-        iconSize: undefined,
-        html: busIcon + '<span class="' + styles.direction + '">' + directionBadge(bus.line.direction) + '</span>',
-      }),
-    }).addTo(layer);
-    marker.on('click', () => showVehicle(map, bus));
-    const node = marker.getElement();
-    if (node)
-    {
-      node.setAttribute('aria-label', title);
-      node.style.setProperty('--route-color', color);
-      node.style.setProperty('--route-ink', markerInk(color));
-
-      // Offset only the icon of an exact GPS duplicate. The Leaflet coordinate stays intact.
-      const location = latitude + ',' + longitude;
-      const index = seen.get(location) ?? 0;
-      seen.set(location, index + 1);
-      if (index > 0)
+      if (visible.contains(group.center))
       {
-        const angle = index * Math.PI * (3 - Math.sqrt(5));
-        const radius = Math.sqrt(index);
-        node.style.setProperty('--dx', String(radius * Math.cos(angle)));
-        node.style.setProperty('--dy', String(radius * Math.sin(angle)));
-        node.style.setProperty('--distance', String(radius));
-        node.style.setProperty('--bearing', (angle + Math.PI) + 'rad');
-        node.classList.add(styles.offset ?? '');
+        addMapMarker(map, layer, group);
       }
     }
   }
-  return layer;
+  draw();
+  map.on('moveend resize', draw);
+  return () =>
+  {
+    map.off('moveend resize', draw);
+    layer.remove();
+  };
 }

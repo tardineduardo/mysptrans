@@ -44,13 +44,6 @@ export default function PositionsMap(
     }
     const instance = L.map(container.current, { scrollWheelZoom: false, zoomControl: false, minZoom: 7, maxZoom: 19 })
       .setView([-23.5505, -46.6333], 11);
-    const canvas = container.current;
-    function updateMarkerSize()
-    {
-      canvas.classList.toggle(styles.compact ?? '', instance.getZoom() < 14);
-    }
-    updateMarkerSize();
-    instance.on('zoomend', updateMarkerSize);
     L.control.zoom({ zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(instance);
     L.control.scale({ imperial: false }).addTo(instance);
     const controller = new AbortController();
@@ -116,15 +109,10 @@ export default function PositionsMap(
   useEffect(() =>
   {
     const instance = map.current;
-    if (!instance)
+    if (instance)
     {
-      return;
+      return addVehicleMarkers(instance, vehicles);
     }
-    const layer = addVehicleMarkers(instance, vehicles);
-    return () =>
-    {
-      layer.remove();
-    };
   }, [vehicles]);
 
   useEffect(() =>
@@ -184,6 +172,7 @@ export default function PositionsMap(
         </> : 'Cor do ponto · linha SPTrans'}</li>
         <li><span className={styles.swatch}>1</span><span className={styles.swatch}>2</span> Sentido</li>
         <li><span className={styles.swatch}>?</span> Sentido desconhecido</li>
+        <li><span aria-hidden="true" className={styles.groupSwatch}>#</span> Ônibus agrupados</li>
       </ul>
       {baseFailed && <p role="status" className={styles.note}>A base do OpenStreetMap está indisponível. Os ônibus da captura e as estações do GTFS continuam visíveis.</p>}
       <p className={styles.note}>Linhas sem cor no cadastro aparecem em cinza.</p>
