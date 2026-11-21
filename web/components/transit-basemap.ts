@@ -3,7 +3,7 @@ import * as L from 'leaflet';
 import network from '../lib/rail-network.json';
 import styles from './positions-map.module.css';
 
-/** The base is local GTFS geometry. Vehicle markers are added in Leaflet's higher marker pane. */
+/** Local GTFS rail geometry is independent from the OSM base and vehicle markers. */
 export function addTransitBasemap(map: L.Map)
 {
   const stationsPane = map.createPane('stations');
@@ -23,10 +23,11 @@ export function addTransitBasemap(map: L.Map)
     const location = L.latLng(station.lat, station.lng);
     const label = document.createElement('span');
     label.textContent = station.name;
+    label.setAttribute('aria-hidden', 'true');
     label.className = styles.stationName ?? '';
     const title = 'Estação ' + station.name;
     const marker = L.marker(location, {
-      pane: 'stations', title, riseOnHover: true,
+      pane: 'stations', riseOnHover: true,
       icon: L.divIcon({ className: styles.station, html: label, iconSize: [16, 16] }),
     }).addTo(map);
     marker.getElement()?.setAttribute('aria-label', title);
