@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { MapPosition } from '../lib/line-colors';
 import type { LineShape } from '../lib/line-shapes';
+import { VehicleColors } from '../lib/vehicle-colors';
 import { addVehicleMarkers, showVehicle } from './map-markers';
 import { geographyOptions, type GeographySettings, geometryRules, loadGeography } from './osm-geography';
 import styles from './positions-map.module.css';
@@ -23,6 +24,7 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const framedRoute = useRef<string | null | undefined>(undefined);
+  const colorsByRoute = useRef(new Map<string, VehicleColors>());
   const [layers, setLayers] = useState<GeographySettings>({ roads: true, water: true, green: true, buildings: true });
   const [showMetro, setShowMetro] = useState(false);
   const [stationNames, setStationNames] = useState(false);
@@ -173,11 +175,20 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
   useEffect(() =>
   {
     const instance = map.current;
-    if (instance)
+    if (!instance) return;
+    let colors: VehicleColors | undefined;
+    if (routeCode)
     {
-      return addVehicleMarkers(instance, vehicles);
+      colors = colorsByRoute.current.get(routeCode);
+      if (!colors)
+      {
+        colors = new VehicleColors();
+        colorsByRoute.current.set(routeCode, colors);
+      }
+      colors.assign(vehicles.map((bus) => bus.prefix));
     }
-  }, [vehicles]);
+    return addVehicleMarkers(instance, vehicles, colors);
+  }, [vehicles, routeCode]);
 
   useEffect(() =>
   {
@@ -232,8 +243,9 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
         <li>{routeCode ? <>
           <span aria-hidden="true" className={styles.routeSwatch}
             style={{ '--route-color': routeColor ?? undefined } as CSSProperties} />
-          Linha {routeCode}
+          Traçado da linha {routeCode}
         </> : 'Cor do ponto · linha SPTrans'}</li>
+        {routeCode && <li>Cor do ônibus · prefixo do veículo</li>}
         {Array.from(new Set(activeRoute?.paths.map((path) => path.direction))).map((direction) =>
           <li key={direction}>
             <span aria-hidden="true" className={styles.pathKey} data-direction={direction}
@@ -249,7 +261,7 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
       {activeRoute && !activeRoute.paths.length && <p role="status" className={styles.note}>
         {activeRoute.failed ? 'Não foi possível carregar o trajeto da linha.' : 'O GTFS não contém um trajeto para esta linha.'}
       </p>}
-      <p className={styles.note}>Linhas sem cor no cadastro aparecem em cinza.</p>
+      <p className={styles.note}>{routeCode ? 'Ônibus sem prefixo aparecem em cinza.' : 'Linhas sem cor no cadastro aparecem em cinza.'}</p>
     </div>
   </>;
 }

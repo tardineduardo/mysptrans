@@ -295,6 +295,15 @@
 }
 .popupList li + li { margin-top: .3rem; }
 
+.vehicleSwatch {
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-inline-end: .4em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+
 .empty {
   position: absolute;
   z-index: 1;

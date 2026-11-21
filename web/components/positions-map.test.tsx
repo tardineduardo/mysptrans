@@ -66,3 +66,52 @@ it('mantém o trajeto dos dois sentidos e a câmera ao trocar de captura, inclus
   view.rerender(<PositionsMap vehicles={vehicles} selected={null} routeCode={null} routeColor={null} />);
   expect(pane.querySelectorAll('path')).toHaveLength(0);
 });
+
+it('preserva a cor do carro ao avançar e voltar mesmo se o prefixo mudar de posição ou de sentido', async () =>
+{
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  const routeCode = '701A-10';
+  const routeColor = '#002F6C';
+  const points = [[-23.55, -46.65], [-23.552, -46.65]];
+  vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ paths: [{ direction: '1', points }] })));
+  const bus = (p: number, py: number) => ({ p, py, px: -46.65 });
+  const group = (sl: number, vs: ReturnType<typeof bus>[]) => ({ c: routeCode, sl, vs });
+  const capture = (...lines: ReturnType<typeof group>[]) => prepareMapPositions(
+    parseSnapshot(JSON.stringify({ l: lines }), 'body'), { colors: { [routeCode]: routeColor }, linesByCl: {} }).vehicles;
+  const first = capture(group(1, [bus(100, -23.55), bus(101, -23.551)]));
+  const second = capture(group(1, [bus(102, -23.552)]), group(2, [bus(100, -23.551)]));
+  const third = capture(group(2, [bus(101, -23.552), bus(100, -23.55)]));
+  const props = { selected: null, routeCode, routeColor };
+  const view = render(<PositionsMap {...props} vehicles={first} />);
+  const marker = (prefix: number) => screen.getByTitle<HTMLElement>(new RegExp('^Ônibus ' + prefix + ' '));
+  const color = (prefix: number) => marker(prefix).style.getPropertyValue('--route-color');
+
+  await waitFor(() => expect(view.container.querySelector('.leaflet-busRoutes-pane path')).toHaveAttribute('stroke', routeColor));
+  const firstColor = color(100);
+  const secondColor = color(101);
+  expect(firstColor).toMatch(/^#[0-9a-f]{6}$/i);
+  expect(secondColor).toMatch(/^#[0-9a-f]{6}$/i);
+  expect(firstColor).not.toBe(secondColor);
+
+  view.rerender(<PositionsMap {...props} vehicles={second} />);
+  expect(color(100)).toBe(firstColor);
+  expect(marker(100)).toHaveAccessibleName(/sentido 2/);
+  const thirdColor = color(102);
+  expect(thirdColor).toMatch(/^#[0-9a-f]{6}$/i);
+  expect([firstColor, secondColor]).not.toContain(thirdColor);
+
+  view.rerender(<PositionsMap {...props} vehicles={third} />);
+  expect(color(101)).toBe(secondColor);
+  expect(color(100)).toBe(firstColor);
+  view.rerender(<PositionsMap {...props} vehicles={second} />);
+  expect(color(102)).toBe(thirdColor);
+  view.rerender(<PositionsMap {...props} vehicles={first} />);
+  expect(color(100)).toBe(firstColor);
+  expect(color(101)).toBe(secondColor);
+
+  view.rerender(<PositionsMap vehicles={first} selected={null} routeCode={null} routeColor={null} />);
+  expect(color(100)).toBe(routeColor);
+  expect(color(101)).toBe(routeColor);
+});

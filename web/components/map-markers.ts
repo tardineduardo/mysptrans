@@ -3,6 +3,7 @@ import * as L from 'leaflet';
 import type { MapPosition } from '../lib/line-colors';
 import { groupPositions, INDIVIDUAL_ZOOM, type MapGroup } from '../lib/map-groups';
 import { capturedTime, lineLabel } from '../lib/positions';
+import type { VehicleColors } from '../lib/vehicle-colors';
 import styles from './positions-map.module.css';
 
 const neutral = '#63717b';
@@ -34,7 +35,7 @@ export function showVehicle(map: L.Map, bus: MapPosition)
   L.popup({ offset: [0, -12] }).setLatLng([bus.latitude, bus.longitude]).setContent(box).openOn(map);
 }
 
-function showGroup(map: L.Map, group: MapGroup<MapPosition>)
+function showGroup(map: L.Map, group: MapGroup<MapPosition>, vehicleColors?: VehicleColors)
 {
   const bounds = L.latLngBounds([]);
   for (const bus of group.vehicles)
@@ -57,13 +58,22 @@ function showGroup(map: L.Map, group: MapGroup<MapPosition>)
   list.className = styles.popupList ?? '';
   for (const bus of group.vehicles)
   {
-    list.append(element('li', '', [bus.prefix || 'Sem prefixo', lineLabel(bus.line), capturedTime(bus.capturedAt)].join(' · ')));
+    const item = element('li', '', [bus.prefix || 'Sem prefixo', lineLabel(bus.line), capturedTime(bus.capturedAt)].join(' · '));
+    if (vehicleColors)
+    {
+      const swatch = document.createElement('span');
+      swatch.className = styles.vehicleSwatch ?? '';
+      swatch.style.backgroundColor = vehicleColors.get(bus.prefix);
+      swatch.setAttribute('aria-hidden', 'true');
+      item.prepend(swatch);
+    }
+    list.append(item);
   }
   box.append(list);
   L.popup().setLatLng(group.center).setContent(box).openOn(map);
 }
 
-// Keep the official fill intact, choosing contrasting ink for the bus icon or count.
+// Choose contrasting ink without changing the marker fill.
 function markerInk(color: string)
 {
   function channel(offset: number)
@@ -74,7 +84,7 @@ function markerInk(color: string)
   return .2126 * channel(1) + .7152 * channel(3) + .0722 * channel(5) > .179 ? '#101820' : '#fff';
 }
 
-function addMapMarker(map: L.Map, layer: L.LayerGroup, group: MapGroup<MapPosition>)
+function addMapMarker(map: L.Map, layer: L.LayerGroup, group: MapGroup<MapPosition>, vehicleColors?: VehicleColors)
 {
   const count = group.vehicles.length;
   const bus = group.vehicles[0];
@@ -87,7 +97,7 @@ function addMapMarker(map: L.Map, layer: L.LayerGroup, group: MapGroup<MapPositi
   const palette = new Map<string, number>();
   for (const member of group.vehicles)
   {
-    const color = member.line.color ?? neutral;
+    const color = vehicleColors?.get(member.prefix) ?? member.line.color ?? neutral;
     palette.set(color, (palette.get(color) ?? 0) + 1);
   }
 
@@ -111,13 +121,13 @@ function addMapMarker(map: L.Map, layer: L.LayerGroup, group: MapGroup<MapPositi
     node.setAttribute('aria-label', title);
     if (palette.size === 1)
     {
-      const color = line.color ?? neutral;
+      const color = vehicleColors?.get(bus.prefix) ?? line.color ?? neutral;
       node.style.setProperty('--route-color', color);
       node.style.setProperty('--route-ink', markerInk(color));
     }
     else
     {
-      // A mixed cluster gets a ring showing the proportion of each official color.
+      // Keep segment order stable when the API reorders vehicles.
       let cumulative = 0;
       const stops = [...palette].sort(([a], [b]) => a.localeCompare(b)).map(([color, number]) =>
       {
@@ -129,10 +139,10 @@ function addMapMarker(map: L.Map, layer: L.LayerGroup, group: MapGroup<MapPositi
       node.style.backgroundImage = 'conic-gradient(' + stops.join(',') + ')';
     }
   }
-  marker.on('click', () => count === 1 ? showVehicle(map, bus) : showGroup(map, group));
+  marker.on('click', () => count === 1 ? showVehicle(map, bus) : showGroup(map, group, vehicleColors));
 }
 
-export function addVehicleMarkers(map: L.Map, vehicles: MapPosition[])
+export function addVehicleMarkers(map: L.Map, vehicles: MapPosition[], vehicleColors?: VehicleColors)
 {
   const layer = L.layerGroup().addTo(map);
   let groupedZoom = -1;
@@ -151,7 +161,7 @@ export function addVehicleMarkers(map: L.Map, vehicles: MapPosition[])
     {
       if (visible.contains(group.center))
       {
-        addMapMarker(map, layer, group);
+        addMapMarker(map, layer, group, vehicleColors);
       }
     }
   }
