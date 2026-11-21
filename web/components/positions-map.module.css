@@ -168,6 +168,14 @@
   background: var(--route-color, #63717b);
 }
 
+.pathKey {
+  display: inline-block;
+  width: 1.75rem;
+  border-top: 3px solid var(--route-color, #63717b);
+}
+.pathKey[data-direction='2'] { border-top-style: dashed; }
+.pathKey[data-direction=''] { border-top-style: dotted; }
+
 .groupSwatch {
   display: inline-grid;
   place-items: center;

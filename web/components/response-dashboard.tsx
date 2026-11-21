@@ -4,8 +4,9 @@ import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { type LineColorCatalog, prepareMapPositions } from '../lib/line-colors';
-import { capturedTime, lineLabel, parseSnapshot, type Snapshot } from '../lib/positions';
+import { type BusLine, type BusPosition, capturedTime, lineLabel, parseSnapshot, type Snapshot } from '../lib/positions';
 import type { SavedResponse } from '../lib/saved-responses';
+import { CaptureNavigation } from './capture-navigation';
 import mapStyles from './positions-map.module.css';
 
 const PositionsMap = dynamic(() => import('./positions-map'),
@@ -17,10 +18,21 @@ const emptyCatalog: LineColorCatalog = { colors: {}, linesByCl: {} };
 
 interface LoadedBody
 {
+  id: string | null;
   name: string;
   body: string;
   snapshot: Snapshot | null;
   error: string;
+}
+
+function lineKey(line: BusLine)
+{
+  return line.code || ('cl:' + (line.cl || line.key));
+}
+
+function hasLocation(bus: BusPosition)
+{
+  return bus.latitude !== null && bus.longitude !== null;
 }
 
 function JsonTable({ data }: { data: unknown })
@@ -104,7 +116,7 @@ export function ResponseDashboard()
     return () => controller.abort();
   }, []);
 
-  function showBody(name: string, body: string)
+  function showBody(name: string, body: string, id: string | null)
   {
     let snapshot: Snapshot | null = null;
     let parseError = '';
@@ -116,9 +128,12 @@ export function ResponseDashboard()
     {
       parseError = 'Este body não contém JSON válido. O texto recebido está disponível abaixo.';
     }
-    setLoaded({ name, body, snapshot, error: parseError });
-    setLine('');
-    setSearch('');
+    setLoaded({ id, name, body, snapshot, error: parseError });
+    if (!id || !snapshot?.isGlobalPosition || !loaded?.snapshot?.isGlobalPosition)
+    {
+      setLine('');
+      setSearch('');
+    }
     setPage(0);
     setSelectedBus(null);
   }
@@ -128,9 +143,11 @@ export function ResponseDashboard()
     const sequence = ++requestSequence.current;
     setSelectedFile(id);
     setError('');
-    setLoaded(null);
     if (!id)
     {
+      setLoaded(null);
+      setLine('');
+      setSearch('');
       setBusy(false);
       return;
     }
@@ -145,13 +162,14 @@ export function ResponseDashboard()
       const body = await response.text();
       if (sequence === requestSequence.current)
       {
-        showBody(available.find((file) => file.id === id)?.label ?? id, body);
+        showBody(available.find((file) => file.id === id)?.label ?? id, body, id);
       }
     }
     catch (failure)
     {
       if (sequence === requestSequence.current)
       {
+        setSelectedFile(loaded?.id ?? '');
         setError(failure instanceof Error ? failure.message : 'Falha ao abrir arquivo.');
       }
     }
@@ -201,7 +219,6 @@ export function ResponseDashboard()
     }
     const sequence = ++requestSequence.current;
     setSelectedFile('');
-    setLoaded(null);
     setError('');
     setBusy(true);
     try
@@ -213,13 +230,14 @@ export function ResponseDashboard()
       const body = await file.text();
       if (sequence === requestSequence.current)
       {
-        showBody(file.name, body);
+        showBody(file.name, body, null);
       }
     }
     catch (failure)
     {
       if (sequence === requestSequence.current)
       {
+        setSelectedFile(loaded?.id ?? '');
         setError(failure instanceof Error ? failure.message : 'Falha ao ler o arquivo.');
       }
     }
@@ -264,17 +282,63 @@ export function ResponseDashboard()
   }, [snapshot, catalog]);
 
   const prepared = useMemo(() => prepareMapPositions(snapshot, catalog ?? emptyCatalog), [snapshot, catalog]);
+  const lineOptions = useMemo(() =>
+  {
+    const options = new Map<string, string>();
+    for (const item of prepared.lines)
+    {
+      options.set(lineKey(item), snapshot?.isGlobalPosition && item.code ? item.code : lineLabel(item));
+    }
+    if (line && !options.has(line))
+    {
+      options.set(line, line);
+    }
+    return Array.from(options).sort(([a], [b]) => a.localeCompare(b));
+  }, [prepared, snapshot, line]);
   const vehicles = useMemo(() =>
   {
     const query = search.trim().toLowerCase();
     return prepared.vehicles.filter((bus) =>
-      (!line || bus.line.key === line) &&
+      (!line || lineKey(bus.line) === line) &&
       [bus.prefix, bus.line.code, bus.line.cl, bus.line.origin, bus.line.destination]
         .some((value) => value.toLowerCase().includes(query)));
   }, [prepared, line, search]);
-  const located = vehicles.filter((bus) => bus.latitude !== null && bus.longitude !== null).length;
+  // A prefix, cl or terminal can narrow the table to a single direction. On the
+  // map, a public line code always includes every direction in the global capture.
+  const routeCode = useMemo(() =>
+  {
+    if (!snapshot?.isGlobalPosition)
+    {
+      return null;
+    }
+    if (line && !line.startsWith('cl:'))
+    {
+      return line;
+    }
+    const visibleCodes = new Set(vehicles.filter(hasLocation).map((bus) => bus.line.code));
+    if (!visibleCodes.size && !search.trim())
+    {
+      for (const item of prepared.lines) visibleCodes.add(item.code);
+    }
+    return visibleCodes.size === 1 ? visibleCodes.values().next().value || null : null;
+  }, [snapshot, line, vehicles, search, prepared]);
+  const mapVehicles = useMemo(() => routeCode
+    ? prepared.vehicles.filter((bus) => bus.line.code === routeCode) : vehicles, [prepared, routeCode, vehicles]);
+  const located = vehicles.filter(hasLocation).length;
+  const onMap = mapVehicles.filter(hasLocation).length;
   const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
   const rows = vehicles.slice(page * pageSize, (page + 1) * pageSize);
+
+  function showCapture(file: SavedResponse, body: string, next: Snapshot)
+  {
+    ++requestSequence.current;
+    setSelectedFile(file.id);
+    setLoaded({ id: file.id, name: file.label, body, snapshot: next, error: '' });
+    setLine(routeCode ?? '');
+    setPage(0);
+    setSelectedBus(null);
+    setError('');
+  }
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -286,7 +350,12 @@ export function ResponseDashboard()
             <select className={control + ' w-full min-w-0 font-normal'} value={selectedFile}
               onChange={(event) => void loadSaved(event.target.value)} disabled={loadingList}>
               <option value="">Selecione um body</option>
-              {files.map((file) => <option key={file.id} value={file.id}>{file.label}</option>)}
+              <optgroup label="Capturas de /Posicao">
+                {files.filter((file) => file.capturedAt).map((file) => <option key={file.id} value={file.id}>{file.label}</option>)}
+              </optgroup>
+              <optgroup label="Outras respostas">
+                {files.filter((file) => !file.capturedAt).map((file) => <option key={file.id} value={file.id}>{file.label}</option>)}
+              </optgroup>
             </select>
           </label>
           <button className={button} disabled={loadingList} onClick={() => void refresh()}>
@@ -327,15 +396,15 @@ export function ResponseDashboard()
             </div>)}
           </dl>
           <div className="flex flex-col gap-3 sm:flex-row">
-            <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">Linha / sentido
-              <select className={control + ' min-w-0 font-normal'} value={line} onChange={(event) =>
+            <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">Linha
+              <select className={control + ' min-w-0 font-normal'} data-history-arrows="" value={line} onChange={(event) =>
               {
                 setLine(event.target.value);
                 setPage(0);
                 setSelectedBus(null);
               }}>
                 <option value="">Todas as linhas</option>
-                {prepared.lines.map((item) => <option key={item.key} value={item.key}>{lineLabel(item)}</option>)}
+                {lineOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
             <label className="flex flex-1 flex-col gap-2 font-bold">Buscar linha ou ônibus
@@ -348,17 +417,23 @@ export function ResponseDashboard()
                 }} />
             </label>
           </div>
-          <section className={mapStyles.frame} aria-labelledby="map-heading">
+          {snapshot.isGlobalPosition ? <section className={mapStyles.frame} aria-labelledby="map-heading">
             <div className={mapStyles.toolbar}>
               <div>
                 <h2 id="map-heading" className={mapStyles.title}>Posições no arquivo</h2>
                 <p className={mapStyles.count}>São Paulo · Captura salva{snapshot.hour && ' às ' + snapshot.hour}</p>
               </div>
-              <p className={mapStyles.count}>{located.toLocaleString('pt-BR')} ônibus no mapa</p>
+              <p className={mapStyles.count}>{onMap.toLocaleString('pt-BR')} ônibus no mapa</p>
             </div>
-            <PositionsMap vehicles={vehicles} selected={selectedBus} />
+            {routeCode && loaded.id && <CaptureNavigation files={files} currentId={loaded.id}
+              currentCapture={loaded} routeCode={routeCode} disabled={busy || loadingList} onCapture={showCapture} />}
+            {routeCode && search.trim() && <p className="text-muted px-5 pb-2 text-sm">
+              A busca filtra a tabela. O mapa mostra a linha {routeCode} nos dois sentidos.
+            </p>}
+            <PositionsMap vehicles={mapVehicles} selected={selectedBus} routeCode={routeCode}
+              routeColor={routeCode ? catalog?.colors[routeCode] ?? null : null} />
             {vehicles.length > located && <p className="text-muted px-5 pb-3 text-sm">{vehicles.length - located} registro(s) sem coordenadas válidas aparecem apenas na tabela.</p>}
-          </section>
+          </section> : <p className="text-muted text-sm">Para ver o trajeto, os dois sentidos e o histórico no mapa, escolha uma captura de /Posicao.</p>}
           <section className="bg-surface border-line min-w-0 rounded-lg border p-5" aria-labelledby="vehicles-heading">
             <h2 id="vehicles-heading" className="font-display mb-4 text-xl font-bold">Ônibus</h2>
             <p className="text-muted mb-3 text-sm">Captura (ta) exibida no horário de São Paulo. Sentidos: 1 principal → secundário; 2 secundário → principal.</p>
@@ -368,7 +443,7 @@ export function ResponseDashboard()
                   <th key={title} className="border-line border-b p-3 whitespace-nowrap">{title}</th>)}</tr></thead>
                 <tbody>{rows.map((bus) => <tr key={bus.key} className="border-line border-b">
                   <td className="p-3"><button className="text-ink min-h-11 cursor-pointer font-bold underline underline-offset-4 disabled:cursor-default disabled:no-underline"
-                    disabled={bus.latitude === null || bus.longitude === null} onClick={() =>
+                    disabled={!snapshot.isGlobalPosition || bus.latitude === null || bus.longitude === null} onClick={() =>
                     {
                       setSelectedBus(bus.key);
                       document.getElementById('map-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

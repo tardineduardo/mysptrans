@@ -1,15 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
+import { csvFields } from './gtfs-csv';
 import type { LineColorCatalog } from './line-colors';
 import { parseSnapshot } from './positions';
 import { listResponses, readResponse, responseRoots } from './saved-responses';
-
-function csvFields(row: string): string[]
-{
-  return Array.from((',' + row).matchAll(/,(?:"((?:[^"]|"")*)"|([^,]*))/g),
-    (match) => (match[1] ?? match[2] ?? '').replaceAll('""', '"').trim());
-}
 
 export function parseRouteColors(csv: string): LineColorCatalog['colors']
 {
@@ -33,12 +28,7 @@ export function parseRouteColors(csv: string): LineColorCatalog['colors']
 
 async function publishedLines(roots: string[]): Promise<LineColorCatalog['linesByCl']>
 {
-  const files = await listResponses(roots);
-  const cityFiles = files.flatMap(({ id }) =>
-  {
-    const stamp = id.match(/\/posicao\.(?:py|ts|cpp)_(\d{8}T\d+Z)\//)?.[1];
-    return stamp ? [{ id, stamp }] : [];
-  }).sort((a, b) => b.stamp.localeCompare(a.stamp));
+  const cityFiles = (await listResponses(roots, true)).reverse();
   for (const { id } of cityFiles)
   {
     try

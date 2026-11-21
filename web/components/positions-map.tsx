@@ -4,20 +4,30 @@ import * as L from 'leaflet';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { MapPosition } from '../lib/line-colors';
+import type { LineShape } from '../lib/line-shapes';
 import { addVehicleMarkers, showVehicle } from './map-markers';
 import { geographyOptions, type GeographySettings, geometryRules, loadGeography } from './osm-geography';
 import styles from './positions-map.module.css';
 import { addTransitBasemap } from './transit-basemap';
 
-export default function PositionsMap(
-  { vehicles, selected }: { vehicles: MapPosition[]; selected: string | null })
+interface MapProps
+{
+  vehicles: MapPosition[];
+  selected: string | null;
+  routeCode: string | null;
+  routeColor: string | null;
+}
+
+export default function PositionsMap({ vehicles, selected, routeCode, routeColor }: MapProps)
 {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const framedRoute = useRef<string | null | undefined>(undefined);
   const [layers, setLayers] = useState<GeographySettings>({ roads: true, water: true, green: true, buildings: true });
   const [showMetro, setShowMetro] = useState(false);
   const [stationNames, setStationNames] = useState(false);
   const [baseFailed, setBaseFailed] = useState(false);
+  const [route, setRoute] = useState<{ code: string; paths: LineShape[]; failed: boolean } | null>(null);
   const geography = useRef<Awaited<ReturnType<typeof loadGeography>> | null>(null);
   const currentLayers = useRef(layers);
   const bounds = useMemo(() =>
@@ -33,8 +43,17 @@ export default function PositionsMap(
     return area;
   }, [vehicles]);
 
-  const firstLine = vehicles[0]?.line;
-  const onlyLine = firstLine?.code && vehicles.every((bus) => bus.line.code === firstLine.code) ? firstLine : null;
+  const activeRoute = route?.code === routeCode ? route : null;
+  const fullBounds = useMemo(() =>
+  {
+    const area = L.latLngBounds([]);
+    if (bounds.isValid()) area.extend(bounds);
+    for (const path of activeRoute?.paths ?? [])
+    {
+      area.extend(L.latLngBounds(path.points));
+    }
+    return area;
+  }, [bounds, activeRoute]);
 
   useEffect(() =>
   {
@@ -44,6 +63,10 @@ export default function PositionsMap(
     }
     const instance = L.map(container.current, { scrollWheelZoom: false, zoomControl: false, minZoom: 7, maxZoom: 19 })
       .setView([-23.5505, -46.6333], 11);
+    framedRoute.current = undefined;
+    const routesPane = instance.createPane('busRoutes');
+    routesPane.style.zIndex = '425';
+    routesPane.style.pointerEvents = 'none';
     L.control.zoom({ zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(instance);
     L.control.scale({ imperial: false }).addTo(instance);
     const controller = new AbortController();
@@ -85,6 +108,46 @@ export default function PositionsMap(
 
   useEffect(() =>
   {
+    if (!routeCode) return;
+    const code = routeCode;
+    const controller = new AbortController();
+    async function loadRoute()
+    {
+      try
+      {
+        const response = await fetch('/api/line-shapes?' + new URLSearchParams({ code }), { signal: controller.signal });
+        if (!response.ok) throw new Error('Falha ao carregar o trajeto.');
+        const { paths } = await response.json() as { paths: LineShape[] };
+        if (!controller.signal.aborted) setRoute({ code, paths, failed: false });
+      }
+      catch
+      {
+        if (!controller.signal.aborted) setRoute({ code, paths: [], failed: true });
+      }
+    }
+    void loadRoute();
+    return () => controller.abort();
+  }, [routeCode]);
+
+  useEffect(() =>
+  {
+    const instance = map.current;
+    if (!instance || !activeRoute?.paths.length) return;
+    const shapes = L.layerGroup().addTo(instance);
+    for (const path of activeRoute.paths)
+    {
+      // The wider dashed stroke also distinguishes the return where the two paths overlap.
+      const dashArray = { '1': undefined, '2': '8 8', '': '1 7' }[path.direction];
+      L.polyline(path.points, {
+        pane: 'busRoutes', interactive: false, color: routeColor ?? '#63717b',
+        weight: path.direction === '2' ? 7 : 4, opacity: .86, dashArray,
+      }).addTo(shapes);
+    }
+    return () => { shapes.remove(); };
+  }, [activeRoute, routeColor]);
+
+  useEffect(() =>
+  {
     currentLayers.current = layers;
     if (geography.current)
     {
@@ -99,12 +162,13 @@ export default function PositionsMap(
     if (instance)
     {
       instance.closePopup();
-      if (bounds.isValid())
+      if (framedRoute.current !== routeCode)
       {
-        instance.fitBounds(bounds, { padding: [36, 36], maxZoom: 15, animate: false });
+        framedRoute.current = routeCode;
+        if (bounds.isValid()) instance.fitBounds(bounds, { padding: [36, 36], maxZoom: 15, animate: false });
       }
     }
-  }, [bounds]);
+  }, [bounds, routeCode]);
 
   useEffect(() =>
   {
@@ -128,23 +192,23 @@ export default function PositionsMap(
 
   function fit()
   {
-    if (bounds.isValid() && map.current)
+    if (fullBounds.isValid() && map.current)
     {
       map.current.closePopup();
-      map.current.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      map.current.fitBounds(fullBounds, { padding: [36, 36], maxZoom: 15 });
     }
   }
 
   return <>
     <div className={styles.viewport}>
       <div ref={container} data-station-names={stationNames} role="region" aria-label="Mapa das posições salvas dos ônibus" className={styles.canvas} />
-      <button type="button" className={styles.fit} onClick={fit} disabled={!bounds.isValid()} title="Enquadrar todos os ônibus do filtro">
+      <button type="button" className={styles.fit} onClick={fit} disabled={!fullBounds.isValid()} title={routeCode ? 'Enquadrar o trajeto e os ônibus da linha' : 'Enquadrar todos os ônibus do filtro'}>
         <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
           <path d="M3 7V3h4m6 0h4v4m0 6v4h-4m-6 0H3v-4"/><circle cx="10" cy="10" r="2"/>
         </svg>
         Enquadrar
       </button>
-      {!bounds.isValid() && <p className={styles.empty}>Nenhuma posição disponível para este filtro.</p>}
+      {!bounds.isValid() && !routeCode && <p className={styles.empty}>Nenhuma posição disponível para este filtro.</p>}
     </div>
     <details className={styles.layerPanel}>
       <summary>Camadas do mapa</summary>
@@ -165,16 +229,26 @@ export default function PositionsMap(
     <div className={styles.footer}>
       <ul className={styles.legend} aria-label="Legenda do mapa">
         <li><span aria-hidden="true" className={styles.stationKey} /> {showMetro ? 'Estação de metrô ou trem' : 'Estação de trem'}</li>
-        <li>{onlyLine ? <>
+        <li>{routeCode ? <>
           <span aria-hidden="true" className={styles.routeSwatch}
-            style={{ '--route-color': onlyLine.color ?? undefined } as CSSProperties} />
-          Linha {onlyLine.code}
+            style={{ '--route-color': routeColor ?? undefined } as CSSProperties} />
+          Linha {routeCode}
         </> : 'Cor do ponto · linha SPTrans'}</li>
+        {Array.from(new Set(activeRoute?.paths.map((path) => path.direction))).map((direction) =>
+          <li key={direction}>
+            <span aria-hidden="true" className={styles.pathKey} data-direction={direction}
+              style={{ '--route-color': routeColor ?? undefined } as CSSProperties} />
+            Trajeto · sentido {direction || 'desconhecido'}
+          </li>)}
         <li><span className={styles.swatch}>1</span><span className={styles.swatch}>2</span> Sentido</li>
         <li><span className={styles.swatch}>?</span> Sentido desconhecido</li>
         <li><span aria-hidden="true" className={styles.groupSwatch}>#</span> Ônibus agrupados</li>
       </ul>
       {baseFailed && <p role="status" className={styles.note}>A base do OpenStreetMap está indisponível. Os ônibus da captura e as estações do GTFS continuam visíveis.</p>}
+      {routeCode && !bounds.isValid() && <p role="status" className={styles.note}>Nenhum ônibus com posição disponível nesta captura da linha.</p>}
+      {activeRoute && !activeRoute.paths.length && <p role="status" className={styles.note}>
+        {activeRoute.failed ? 'Não foi possível carregar o trajeto da linha.' : 'O GTFS não contém um trajeto para esta linha.'}
+      </p>}
       <p className={styles.note}>Linhas sem cor no cadastro aparecem em cinza.</p>
     </div>
   </>;
