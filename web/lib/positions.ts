@@ -22,6 +22,7 @@ export interface BusPosition
 export interface Snapshot
 {
   isPosition: boolean;
+  isGlobalPosition: boolean;
   hour: string;
   lines: BusLine[];
   vehicles: BusPosition[];
@@ -62,7 +63,8 @@ export function parseSnapshot(body: string, filename: string): Snapshot
   const root = record(data);
   const lines: BusLine[] = [];
   const vehicles: BusPosition[] = [];
-  const isPosition = Array.isArray(root.l) || Array.isArray(root.vs);
+  const isGlobalPosition = Array.isArray(root.l);
+  const isPosition = isGlobalPosition || Array.isArray(root.vs);
   let groups: unknown[] = [];
 
   if (Array.isArray(root.l))
@@ -107,7 +109,7 @@ export function parseSnapshot(body: string, filename: string): Snapshot
       });
     }
   }
-  return { isPosition, hour: text(root.hr), lines, vehicles, data };
+  return { isPosition, isGlobalPosition, hour: text(root.hr), lines, vehicles, data };
 }
 
 export function lineLabel(line: BusLine): string

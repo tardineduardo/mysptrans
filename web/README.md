@@ -23,9 +23,10 @@ O servidor escuta somente em `127.0.0.1`. Use Ctrl+C para parar. As alterações
 ## Visualizar seus dados
 
 1. Escolha um arquivo em **Arquivo no repositório** ou em **Abrir arquivo do computador**. Arquivos sem extensão, como `body` e `body_cl_123`, também funcionam.
-2. Para `/Posicao` e `/Posicao/Linha`, consulte os ônibus no mapa e na tabela. Filtre por linha/sentido, prefixo, `cl` ou nome de terminal. Clique no prefixo na tabela para localizar o ônibus no mapa.
-3. Use **Atualizar arquivos** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
-4. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
+2. Para comparar posições no mapa, abra uma das **Capturas de /Posicao** e selecione o letreiro em **Linha**. O mapa desenha os trajetos oficiais do GTFS e mostra os ônibus dos dois sentidos. O sentido 1 tem traço contínuo e o sentido 2, tracejado. A tabela também aceita busca por prefixo, `cl` ou terminal.
+3. Use **← Captura anterior** ou **Próxima captura →**, no teclado ou nos botões do mapa. A navegação procura a captura global anterior ou seguinte com posição válida daquela linha, pela data e hora da coleta. O centro e o zoom ficam fixos. Use **Enquadrar** para ver a linha inteira. O histórico está disponível para arquivos das pastas do repositório.
+4. Use **Atualizar arquivos** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
+5. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
 
 O seletor procura automaticamente estas pastas, relativas à raiz do repositório:
 
@@ -58,12 +59,22 @@ Um arquivo aberto pelo seletor do computador é lido diretamente pelo navegador 
 - Ônibus no mapa, com detalhes ao clicar em um ponto.
 - Contagem de registros e de coordenadas válidas, linhas/sentidos e horário de referência `hr`.
 - Tabela com prefixo, letreiro, `cl`, sentido, acessibilidade, captura `ta` e coordenadas.
-- Filtros e paginação de 100 registros; o mapa considera todos os registros filtrados.
+- A tabela mostra 100 registros por página. Quando a busca identifica uma única linha, o mapa mostra todos os veículos dessa linha nos dois sentidos.
 - Horários `ta` convertidos para São Paulo; `hr` é exibido como recebido.
 - Respostas de outros endpoints: tabelas para listas JSON e consulta ao conteúdo completo. Previsões, velocidades e outros formatos ainda não têm visualizações específicas.
 - Bodies vazios de posição, JSON inválido e erros em texto tratados sem simular ônibus ou posições.
 
-Os pontos são da captura escolhida, **não são posições em tempo real**. O mapa-base usa Leaflet e OpenStreetMap e precisa de internet; a leitura dos bodies, filtros e tabelas é local. Não há reprodução temporal, cálculo de atrasos nem desenho das rotas do GTFS nesta versão.
+Na visão geral, os marcadores usam a cor oficial da linha (`route_color` em `data/gtfs/routes.txt`). Ao abrir uma linha, cada carro ganha uma cor própria pelo **prefixo** (campo `p` da captura). Durante a navegação, a cor fica reservada para esse prefixo, inclusive se o carro mudar de sentido ou desaparecer e reaparecer. Carros sem prefixo aparecem em cinza. O traçado usa a cor oficial da linha. Os selos **1** e **2** indicam o sentido publicado pela SPTrans, e **?** indica sentido desconhecido.
+
+O número no marcador de um grupo indica quantos ônibus ele contém. O anel reúne as cores dos marcadores agrupados. Clique no grupo para aproximar. A partir do zoom 15, cada posição distinta aparece com seu próprio ícone e selo de sentido. Se vários ônibus tiverem exatamente as mesmas coordenadas, clique no número para consultar a lista. Use **Enquadrar** para voltar ao filtro atual.
+
+O fundo usa a geometria vetorial do OpenStreetMap, fornecida pelo OpenFreeMap e desenhada no navegador. Em **Camadas do mapa** é possível ligar ou desligar ruas e avenidas, rios e represas, parques e vegetação, edificações, linhas e estações de metrô e nomes de estações. O mapa começa sem rótulos cartográficos e sem ícones de pontos de interesse. Os edifícios aparecem a partir do zoom 15. As regras de cor, espessura, zoom e seleção de categorias ficam em `components/osm-geography.ts`.
+
+O mapa abre com os ônibus e a rede de trens. Para mostrar também os traçados e as estações de metrô, marque **Linhas e estações de metrô**. A opção **Nomes das estações** afeta somente as estações visíveis. Clicar em uma estação mostra seu nome e suas linhas mesmo com os nomes desativados. A geografia do OSM requer internet. Os dados da SPTrans vêm dos arquivos locais.
+
+Para atualizar a base após trocar o GTFS, rode `python web/scripts/build_network_map.py` na raiz do repositório. O script seleciona as linhas de metrô e trem em `routes.txt`, identifica suas estações por meio de `trips.txt` e `stop_times.txt` e obtém coordenadas e traçados de `stops.txt` e `shapes.txt`.
+
+As capturas de `/Posicao/Linha` continuam disponíveis na tabela e em **Ver conteúdo completo**. Para identificar seu letreiro e sentido pelo `cl`, a tabela usa o catálogo extraído de uma captura global local.
 
 Os campos seguem a [documentação oficial do Olho Vivo](https://www.sptrans.com.br/desenvolvedores/api-do-olho-vivo-guia-de-referencia/documentacao-api/). Em `/Posicao/Linha`, letreiro e sentido não são inventados quando ausentes. Registros sem coordenadas válidas permanecem na tabela.
 
@@ -73,7 +84,9 @@ Os campos seguem a [documentação oficial do Olho Vivo](https://www.sptrans.com
 | --- | --- |
 | `app/page.tsx` | Página inicial |
 | `components/response-dashboard.tsx` | Seleção de arquivos, filtros e tabela |
-| `components/positions-map.tsx` | Mapa e pontos dos ônibus |
+| `components/positions-map.tsx` | Mapa, trajetos e posições dos ônibus |
+| `components/capture-navigation.tsx` | Navegação entre capturas da linha |
+| `lib/line-shapes.ts` | Trajetos por sentido a partir de `routes.txt`, `trips.txt` e `shapes.txt` |
 | `lib/positions.ts` | Leitura dos formatos de posição |
 | `lib/saved-responses.ts` | Busca e leitura dos bodies no servidor |
 | `app/api/responses/route.ts` | Endpoint local de arquivos, sem chamada à SPTrans |

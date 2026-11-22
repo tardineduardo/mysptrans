@@ -10,10 +10,11 @@ export async function GET(request: Request)
   const headers = { 'Cache-Control': 'no-store' };
   try
   {
-    const id = new URL(request.url).searchParams.get('id');
+    const params = new URL(request.url).searchParams;
+    const id = params.get('id');
     if (id === null)
     {
-      return NextResponse.json(await listResponses(), { headers });
+      return NextResponse.json(await listResponses(undefined, params.get('endpoint') === 'posicao'), { headers });
     }
     const body = await readResponse(id);
     if (body === null)

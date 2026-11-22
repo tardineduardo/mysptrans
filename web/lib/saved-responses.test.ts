@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -33,6 +33,35 @@ describe('leitura local de respostas', () =>
     await mkdir(path.join(root, 'posicao.py_20261120'));
     await writeFile(path.join(root, 'posicao.py_20261120/body_formatado.json'), '{"l":[]}');
     expect(await listResponses([root])).toHaveLength(1);
+  });
+
+  it('ordena apenas as capturas globais pelo horário do coletor, mesmo após um clone', async () =>
+  {
+    const fixtures: [string, string][] = [
+      ['posicao.py_20261121T170000335800Z', 'body'],
+      ['posicao.ts_20261121T170000335Z', 'body.json'],
+      ['posicao_simples.cpp_20261120T235959999999Z', 'body_formatado.json'],
+      ['posicao_linha.py_cl_123_20261121T165900110000Z', 'body_cl_123'],
+      ['posicao_garagem.py_20261120T220000Z', 'body'],
+      ['posicao.py_20261131T170100Z', 'body'],
+    ];
+    for (const [folder, name] of fixtures)
+    {
+      const directory = path.join(root, folder);
+      await mkdir(directory);
+      await writeFile(path.join(directory, name), '{}');
+      await utimes(path.join(directory, name), 0, 0);
+    }
+    const duplicate = path.join(root, 'posicao.py_20261121T170000335800Z', 'body.json');
+    await writeFile(duplicate, '{}');
+    const captures = await listResponses([root], true);
+    expect(captures.map(file => file.capturedAt)).toEqual([
+      '2026-11-20T23:59:59.999999Z', '2026-11-21T17:00:00.335000Z', '2026-11-21T17:00:00.335800Z',
+    ]);
+    expect(captures[2]?.id).toBe('0/posicao.py_20261121T170000335800Z/body');
+    const all = await listResponses([root]);
+    expect(all.filter(file => file.capturedAt)).toHaveLength(3);
+    expect(all).toHaveLength(7);
   });
 
   it('não expõe arquivos arbitrários nem links simbólicos', async () =>
