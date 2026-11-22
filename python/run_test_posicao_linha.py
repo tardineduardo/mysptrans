@@ -36,7 +36,7 @@ try:
             horario = datetime.now().astimezone().isoformat(timespec="seconds")
             print(f"\n[{horario}] Executando posicao_linha.py para cl={codigo_linha}", flush=True)
             resultado = subprocess.run(
-                [sys.executable, str(script)],
+                [sys.executable, str(script), "--somente-body"],
                 input=codigo_linha + "\n",
                 text=True,
                 start_new_session=True,
