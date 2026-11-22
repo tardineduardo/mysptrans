@@ -40,8 +40,8 @@ typescript/responses/
 Cada uma deve conter as subpastas criadas pelos scripts, por exemplo:
 
 ```text
-python/responses/posicao.py_20261120T230000Z/body
-python/responses/posicao_linha.py_cl_123_20261120T230010Z/body_cl_123
+python/responses/posicao.py_20261120T230000000000Z_2026-11-20_20-00-00/body
+python/responses/posicao_linha.py_cl_123_20261120T230010000000Z_2026-11-20_20-00-10/body_cl_123
 ```
 
 O leitor prefere o `body` original quando também existe a cópia `_formatado.json`. Se só existir a cópia formatada, ela é aceita. O limite por arquivo é 32 MB. Os arquivos são apenas lidos; nada é alterado.
