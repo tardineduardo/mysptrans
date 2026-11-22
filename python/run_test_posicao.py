@@ -22,7 +22,7 @@ try:
         horario = datetime.now().astimezone().isoformat(timespec="seconds")
         print(f"\n[{horario}] Executando posicao.py", flush=True)
         resultado = subprocess.run(
-            [sys.executable, str(script)],
+            [sys.executable, str(script), "--somente-body"],
             stdin=subprocess.DEVNULL,
             start_new_session=True,
         )
