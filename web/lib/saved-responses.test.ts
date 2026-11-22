@@ -39,9 +39,10 @@ describe('leitura local de respostas', () =>
   {
     const fixtures: [string, string][] = [
       ['posicao.py_20261121T170000335800Z', 'body'],
+      ['posicao.py_20261121T015959493830Z_2026-11-20_22-59-59', 'body'],
       ['posicao.ts_20261121T170000335Z', 'body.json'],
       ['posicao_simples.cpp_20261120T235959999999Z', 'body_formatado.json'],
-      ['posicao_linha.py_cl_123_20261121T165900110000Z', 'body_cl_123'],
+      ['posicao_linha.py_cl_123_20261121T165900110000Z_2026-11-21_13-59-00', 'body_cl_123'],
       ['posicao_garagem.py_20261120T220000Z', 'body'],
       ['posicao.py_20261131T170100Z', 'body'],
     ];
@@ -56,12 +57,13 @@ describe('leitura local de respostas', () =>
     await writeFile(duplicate, '{}');
     const captures = await listResponses([root], true);
     expect(captures.map(file => file.capturedAt)).toEqual([
-      '2026-11-20T23:59:59.999999Z', '2026-11-21T17:00:00.335000Z', '2026-11-21T17:00:00.335800Z',
+      '2026-11-20T23:59:59.999999Z', '2026-11-21T01:59:59.493830Z',
+      '2026-11-21T17:00:00.335000Z', '2026-11-21T17:00:00.335800Z',
     ]);
-    expect(captures[2]?.id).toBe('0/posicao.py_20261121T170000335800Z/body');
+    expect(captures[3]?.id).toBe('0/posicao.py_20261121T170000335800Z/body');
     const all = await listResponses([root]);
-    expect(all.filter(file => file.capturedAt)).toHaveLength(3);
-    expect(all).toHaveLength(7);
+    expect(all.filter(file => file.capturedAt)).toHaveLength(4);
+    expect(all).toHaveLength(8);
   });
 
   it('não expõe arquivos arbitrários nem links simbólicos', async () =>
