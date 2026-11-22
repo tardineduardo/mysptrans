@@ -22,10 +22,10 @@ O servidor escuta somente em `127.0.0.1`. Use Ctrl+C para parar. As alterações
 
 ## Visualizar seus dados
 
-1. Escolha um arquivo em **Arquivo no repositório** ou em **Abrir arquivo do computador**. Arquivos sem extensão, como `body` e `body_cl_123`, também funcionam.
-2. Para comparar posições no mapa, abra uma das **Capturas de /Posicao** e selecione o letreiro em **Linha**. O mapa desenha os trajetos oficiais do GTFS e mostra os ônibus dos dois sentidos. O sentido 1 tem traço contínuo e o sentido 2, tracejado. A tabela também aceita busca por prefixo, `cl` ou terminal.
+1. No calendário, escolha o dia da coleta em São Paulo. Selecione a hora e depois a captura pelo horário exato e pelo tipo de consulta. Para usar um arquivo local, escolha **Abrir arquivo do computador**. Arquivos sem extensão, como `body` e `body_cl_123`, também funcionam.
+2. Para comparar posições no mapa, abra uma captura de `/Posicao` e selecione o letreiro em **Linha**. O mapa desenha os trajetos oficiais do GTFS e mostra os ônibus dos dois sentidos. O sentido 1 tem traço contínuo e o sentido 2, tracejado. A tabela também aceita busca por prefixo, `cl` ou terminal.
 3. Use **← Captura anterior** ou **Próxima captura →**, no teclado ou nos botões do mapa. A navegação procura a captura global anterior ou seguinte com posição válida daquela linha, pela data e hora da coleta. O centro e o zoom ficam fixos. Use **Enquadrar** para ver a linha inteira. O histórico está disponível para arquivos das pastas do repositório.
-4. Use **Atualizar arquivos** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
+4. Use **Atualizar coletas** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
 5. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
 
 O seletor procura automaticamente estas pastas, relativas à raiz do repositório:
@@ -43,6 +43,8 @@ Cada uma deve conter as subpastas criadas pelos scripts, por exemplo:
 python/responses/posicao.py_20261120T230000000000Z_2026-11-20_20-00-00/body
 python/responses/posicao_linha.py_cl_123_20261120T230010000000Z_2026-11-20_20-00-10/body_cl_123
 ```
+
+O calendário converte o timestamp UTC da pasta para o horário de São Paulo. Pastas antigas com e sem o sufixo de horário local aparecem no mesmo calendário. Quando falta o timestamp UTC, o calendário usa a data de modificação do arquivo.
 
 O leitor prefere o `body` original quando também existe a cópia `_formatado.json`. Se só existir a cópia formatada, ela é aceita. O limite por arquivo é 32 MB. Os arquivos são apenas lidos; nada é alterado.
 
@@ -83,7 +85,7 @@ Os campos seguem a [documentação oficial do Olho Vivo](https://www.sptrans.com
 | Arquivo | Função |
 | --- | --- |
 | `app/page.tsx` | Página inicial |
-| `components/response-dashboard.tsx` | Seleção de arquivos, filtros e tabela |
+| `components/response-dashboard.tsx` | Seleção de capturas por data e horário, filtros e tabela |
 | `components/positions-map.tsx` | Mapa, trajetos e posições dos ônibus |
 | `components/capture-navigation.tsx` | Navegação entre capturas da linha |
 | `lib/line-shapes.ts` | Trajetos por sentido a partir de `routes.txt`, `trips.txt` e `shapes.txt` |

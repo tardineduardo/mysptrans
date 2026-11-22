@@ -19,9 +19,11 @@ function mockResponses(body: string, name = 'posicao.py_20261120/body')
 {
   const fetchMock = vi.fn(async (url: string) =>
   {
-    if (url === '/api/responses')
+    if (url === '/api/responses?calendar=days') return Response.json(['2026-11-20']);
+    if (url === '/api/responses?date=2026-11-20')
     {
-      return new Response(JSON.stringify([{ id: '0/' + name, label: name, bytes: body.length, modifiedAt: '' }]));
+      return Response.json([{ id: '0/' + name, label: name, bytes: body.length, modifiedAt: '',
+        recordedAt: '2026-11-21T01:45:23.123456Z' }]);
     }
     if (url === '/api/line-colors')
     {
@@ -38,8 +40,8 @@ function mockResponses(body: string, name = 'posicao.py_20261120/body')
 
 async function selectSaved(name: string)
 {
-  await screen.findByRole('button', { name: 'Atualizar arquivos' });
-  fireEvent.change(screen.getByRole('combobox', { name: 'Arquivo no repositório' }),
+  await screen.findByRole('button', { name: 'Atualizar coletas' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Horário da captura' }),
     { target: { value: '0/' + name } });
 }
 
@@ -104,7 +106,8 @@ describe('visualização dos bodies', () =>
     const next = [other, group('701A-10', 33457, 2, 21), group('701A-10', 689, 1, 20)];
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
     {
-      if (url === '/api/responses') return Response.json(files);
+      if (url === '/api/responses?calendar=days') return Response.json(['2026-11-20']);
+      if (url === '/api/responses?date=2026-11-20') return Response.json(files);
       if (url === '/api/line-colors') return Response.json({ colors: {}, linesByCl: {} });
       return Response.json({ l: url.includes('antiga') ? first : next });
     }));
@@ -124,6 +127,62 @@ describe('visualização dos bodies', () =>
     expect(map).toHaveTextContent('2');
     fireEvent.keyDown(select, { key: 'ArrowLeft' });
     expect(await within(screen.getByRole('table')).findByRole('button', { name: '11' })).toBeInTheDocument();
+  });
+
+  it('seleciona por data e hora de São Paulo, distingue coletas no mesmo segundo e mantém o mapa e a linha ao trocar de dia', async () =>
+  {
+    const days = ['2026-11-19', '2026-11-21'];
+    const saved = (folder: string, stamp: string, body = 'body') => ({
+      id: '0/' + folder + '/' + body, label: folder + '/' + body, bytes: 30, modifiedAt: '',
+      recordedAt: stamp, capturedAt: body === 'body' ? stamp : undefined,
+    });
+    const first = saved('posicao.py_20261120T025959123456Z', '2026-11-20T02:59:59.123456Z');
+    const earlier = saved('posicao.py_20261121T143000000000Z', '2026-11-21T14:30:00.000000Z');
+    const last = saved('posicao.py_20261122T005959123456Z', '2026-11-22T00:59:59.123456Z');
+    const line = saved('posicao_linha.py_cl_689_20261122T005959123456Z', last.recordedAt, 'body_cl_689');
+    const group = (c: string, p: number) => ({ c, vs: [{ p, py: -23.5, px: -46.6 }] });
+    const fetchMock = vi.fn(async (url: string) =>
+    {
+      if (url === '/api/responses?calendar=days') return Response.json(days);
+      if (url === '/api/responses?date=2026-11-19') return Response.json([first]);
+      if (url === '/api/responses?date=2026-11-21') return Response.json([earlier, last, line]);
+      if (url === '/api/line-colors') return Response.json({ colors: {}, linesByCl: {} });
+      if (url.startsWith('/api/responses?id=')) return Response.json({ l: [group('701A-10', 50), group('8000-10', 90)] });
+      throw new Error('Requisição inesperada: ' + url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ResponseDashboard />);
+    const time = screen.getByRole('combobox', { name: 'Horário da captura' });
+    const date = screen.getByLabelText('Data da coleta');
+    const hour = screen.getByRole('combobox', { name: 'Hora (São Paulo)' });
+    await within(time).findByRole('option', { name: '21:59:59 · /Posicao' });
+    expect(within(time).getByRole('option', { name: '21:59:59 · /Posicao/Linha · cl 689' })).toBeInTheDocument();
+    expect(time).not.toHaveTextContent('posicao.py');
+    expect(time).not.toHaveTextContent('11:30:00');
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/responses?calendar=days', '/api/responses?date=2026-11-21']);
+    fireEvent.change(time, { target: { value: last.id } });
+    const lineSelect = await screen.findByRole('combobox', { name: 'Linha' });
+    fireEvent.change(lineSelect, { target: { value: '701A-10' } });
+    const map = screen.getByTestId('map-count');
+    fireEvent.change(hour, { target: { value: '11' } });
+    expect(time).toHaveTextContent('11:30:00');
+    expect(time).toHaveValue('');
+    expect(screen.getByTestId('map-count')).toBe(map);
+    fireEvent.change(date, { target: { value: '2026-11-20' } });
+    await screen.findByText('Nenhuma coleta nesta data.');
+    expect(time).toBeDisabled();
+    expect(screen.queryByRole('navigation', { name: 'Histórico de posições da linha' })).not.toBeInTheDocument();
+    fireEvent.change(date, { target: { value: days[0] } });
+    await within(time).findByRole('option', { name: '23:59:59 · /Posicao' });
+    fireEvent.change(time, { target: { value: first.id } });
+    await screen.findByText(/Coleta exibida.*19.11.2026.*23:59:59/);
+    expect(lineSelect).toHaveValue('701A-10');
+    expect(screen.getByTestId('map-count')).toBe(map);
+    fireEvent.keyDown(lineSelect, { key: 'ArrowRight' });
+    await waitFor(() => expect(time).toHaveValue(earlier.id));
+    expect(date).toHaveValue('2026-11-21');
+    expect(hour).toHaveValue('11');
+    expect(screen.getByTestId('map-count')).toBe(map);
   });
 
   it('aceita uma resposta vazia e apresenta outros endpoints como tabela', async () =>

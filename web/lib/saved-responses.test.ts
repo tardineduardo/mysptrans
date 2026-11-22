@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { listResponses, readResponse } from './saved-responses';
+import { listDayResponses, listResponseDays, listResponses, readResponse } from './saved-responses';
 
 let root: string;
 beforeEach(async () =>
@@ -76,6 +76,37 @@ describe('leitura local de respostas', () =>
     expect(await listResponses([root])).toEqual([]);
     expect(await readResponse('../token.txt', [root])).toBeNull();
     expect(await readResponse(secret, [root])).toBeNull();
+    expect(await readResponse('0/posicao.py_20261120/body', [root])).toBeNull();
+    expect(await readResponse('0/linked/body', [root])).toBeNull();
+  });
+
+  it('agrupa por dia em São Paulo pelo UTC e usa mtime apenas para arquivos sem data', async () =>
+  {
+    const fixtures: [string, string][] = [
+      ['posicao.py_20261121T025959999999Z', 'body'],
+      ['posicao.py_20261121T030000000001Z_2026-11-20_23-00-00', 'body'],
+      ['posicao_linha.py_cl_123_20261121T031700Z', 'body_cl_123_formatado.json'],
+      ['resposta_antiga', 'body.json'],
+    ];
+    const midnight = new Date('2026-11-21T03:00:00Z');
+    for (const [folder, filename] of fixtures)
+    {
+      const directory = path.join(root, folder);
+      await mkdir(directory);
+      const file = path.join(directory, filename);
+      await writeFile(file, '{}');
+      await utimes(file, midnight, midnight);
+    }
+    await mkdir(path.join(root, 'posicao.py_20261130T100000Z'));
+    expect(await listResponseDays([root])).toEqual(['2026-11-20', '2026-11-21']);
+    expect(await listDayResponses('2026-11-22', [root])).toEqual([]);
+    const day = await listDayResponses('2026-11-21', [root]);
+    expect(day.map(file => file.recordedAt)).toEqual([
+      '2026-11-21T03:00:00.000000Z', '2026-11-21T03:00:00.000001Z', '2026-11-21T03:17:00.000000Z',
+    ]);
+    expect(day.filter(file => file.capturedAt)).toHaveLength(1);
+    expect(await listDayResponses('2026-11-21', [root], true)).toEqual([day[1]]);
+    expect(await readResponse(day[1]?.id ?? '', [root])).toBe('{}');
   });
 
   it('trata uma pasta ainda inexistente como uma lista vazia', async () =>

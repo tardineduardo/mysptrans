@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
+import { readCaptureDay } from '../lib/capture-calendar';
 import { capturedTime, parseSnapshot, type Snapshot } from '../lib/positions';
 import type { SavedResponse } from '../lib/saved-responses';
 
@@ -7,12 +8,14 @@ type Capture = { body: string; snapshot: Snapshot | null };
 type Step = -1 | 1;
 type Props =
 {
+  day: string;
+  days: string[];
   files: SavedResponse[];
   currentId: string;
   currentCapture: Capture;
   routeCode: string;
   disabled: boolean;
-  onCapture: (file: SavedResponse, body: string, snapshot: Snapshot) => void;
+  onCapture: (file: SavedResponse, body: string, snapshot: Snapshot, dayFiles: SavedResponse[], day: string) => void;
 };
 
 const button = 'border-line focus-visible:outline-focus min-h-11 cursor-pointer rounded-sm border px-3 py-2 font-bold disabled:cursor-default disabled:opacity-50';
@@ -50,14 +53,22 @@ async function readCapture(file: SavedResponse, signal: AbortSignal): Promise<Ca
   }
 }
 
-export function CaptureNavigation({ files, currentId, currentCapture, routeCode, disabled, onCapture }: Props)
+function globalCaptures(files: SavedResponse[])
 {
-  const timeline = useMemo(() => files
+  return files
     .filter((file): file is SavedResponse & { capturedAt: string } => !!file.capturedAt)
-    .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.id.localeCompare(b.id)), [files]);
+    .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.id.localeCompare(b.id));
+}
+
+export function CaptureNavigation({ day, days, files, currentId, currentCapture, routeCode, disabled, onCapture }: Props)
+{
+  const dates = useMemo(() => [...days].sort(), [days]);
+  const dayIndex = dates.indexOf(day);
+  const timeline = useMemo(() => globalCaptures(files), [files]);
   const index = timeline.findIndex(file => file.id === currentId);
   const current = timeline[index];
-  const context = useMemo(() => ({ timeline, index, routeCode, disabled }), [timeline, index, routeCode, disabled]);
+  const context = useMemo(() => ({ dates, dayIndex, timeline, index, routeCode, disabled }),
+    [dates, dayIndex, timeline, index, routeCode, disabled]);
   const [feedback, setFeedback] = useState<{
     context: typeof context; pending?: boolean; end?: Step; message?: string;
   } | null>(null);
@@ -76,31 +87,40 @@ export function CaptureNavigation({ files, currentId, currentCapture, routeCode,
     request.current = null;
   }, [context]);
 
-  const previousAvailable = index > 0 && status?.end !== -1;
-  const nextAvailable = index >= 0 && index < timeline.length - 1 && status?.end !== 1;
+  const previousAvailable = (index > 0 || dayIndex > 0) && status?.end !== -1;
+  const nextAvailable = (index < timeline.length - 1 || dayIndex < dates.length - 1) && status?.end !== 1;
 
   const move = useCallback(async (step: Step) =>
   {
-    if (disabled || request.current || !(step === -1 ? previousAvailable : nextAvailable)) return;
+    if (disabled || request.current || index < 0 || dayIndex < 0 || !(step === -1 ? previousAvailable : nextAvailable)) return;
     const controller = new AbortController();
     request.current = controller;
     setFeedback({ context, pending: true, message: 'Procurando a captura…' });
     try
     {
-      const candidates = step === 1 ? timeline.slice(index + 1) : timeline.slice(0, index).reverse();
-      for (const file of candidates)
+      const adjacentDays = step === 1 ? dates.slice(dayIndex) : dates.slice(0, dayIndex + 1).reverse();
+      for (const date of adjacentDays)
       {
-        const key = cacheKey(file);
-        const capture = cache.current.get(key) ?? await readCapture(file, controller.signal);
+        const dayFiles = date === day ? files : await readCaptureDay(date, controller.signal);
         if (controller.signal.aborted) return;
-        remember(cache.current, key, capture);
-        const { snapshot } = capture;
-        if (snapshot?.isGlobalPosition && snapshot.vehicles.some(bus =>
-          bus.line.code === routeCode && bus.latitude !== null && bus.longitude !== null))
+        const captures = date === day ? timeline : globalCaptures(dayFiles);
+        const candidates = step === 1
+          ? captures.slice(date === day ? index + 1 : 0)
+          : captures.slice(0, date === day ? index : captures.length).reverse();
+        for (const file of candidates)
         {
-          setFeedback(null);
-          onCapture(file, capture.body, snapshot);
-          return;
+          const key = cacheKey(file);
+          const capture = cache.current.get(key) ?? await readCapture(file, controller.signal);
+          if (controller.signal.aborted) return;
+          remember(cache.current, key, capture);
+          const { snapshot } = capture;
+          if (snapshot?.isGlobalPosition && snapshot.vehicles.some(bus =>
+            bus.line.code === routeCode && bus.latitude !== null && bus.longitude !== null))
+          {
+            setFeedback(null);
+            onCapture(file, capture.body, snapshot, dayFiles, date);
+            return;
+          }
         }
       }
       setFeedback({ context, end: step, message: step === -1
@@ -118,9 +138,9 @@ export function CaptureNavigation({ files, currentId, currentCapture, routeCode,
     {
       if (request.current === controller) request.current = null;
     }
-  }, [context, disabled, index, nextAvailable, onCapture, previousAvailable, routeCode, timeline]);
+  }, [context, dates, day, dayIndex, disabled, files, index, nextAvailable, onCapture, previousAvailable, routeCode, timeline]);
 
-  useEffect(() =>
+  useLayoutEffect(() =>
   {
     if (disabled || !current) return;
     function onKey(event: KeyboardEvent)

@@ -27,6 +27,10 @@ describe('cores do GTFS e sentidos da Olho Vivo', () =>
     {
       const routes = path.join(root, 'routes.txt');
       await writeFile(routes, 'route_short_name,route_color\n701A-10,002F6C');
+      // An older mapping for the same cl must not override the most recent capture.
+      const earlier = path.join(root, 'posicao.py_20261120T215900Z');
+      await mkdir(earlier);
+      await writeFile(path.join(earlier, 'body'), JSON.stringify({ l: [{ cl: 689, c: 'antiga', sl: 2 }] }));
       const capture = path.join(root, 'posicao.py_20261120T220000Z');
       await mkdir(capture);
       await writeFile(path.join(capture, 'body'), JSON.stringify({ l: [

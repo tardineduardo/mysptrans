@@ -1,8 +1,9 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { captureClock, capturesByHour, captureSource, readCalendar } from '../lib/capture-calendar';
 import { type LineColorCatalog, prepareMapPositions } from '../lib/line-colors';
 import { type BusLine, type BusPosition, capturedTime, lineLabel, parseSnapshot, type Snapshot } from '../lib/positions';
 import type { SavedResponse } from '../lib/saved-responses';
@@ -73,11 +74,15 @@ function JsonTable({ data }: { data: unknown })
 
 export function ResponseDashboard()
 {
-  const [files, setFiles] = useState<SavedResponse[]>([]);
+  const [calendar, setCalendar] = useState({ days: [] as string[], day: '', hour: '', files: [] as SavedResponse[] });
+  const { days, day, hour, files } = calendar;
+  const byHour = useMemo(() => capturesByHour(files), [files]);
+  const listRequest = useRef<AbortController | null>(null);
   const [listError, setListError] = useState('');
   const [loadingList, setLoadingList] = useState(true);
   const [selectedFile, setSelectedFile] = useState('');
   const [loaded, setLoaded] = useState<LoadedBody | null>(null);
+  const displayedFile = byHour.get(hour)?.find(({ file }) => file.id === loaded?.id)?.file;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [catalog, setCatalog] = useState<LineColorCatalog | null>(null);
@@ -87,36 +92,38 @@ export function ResponseDashboard()
   const [selectedBus, setSelectedBus] = useState<string | null>(null);
   const requestSequence = useRef(0);
 
-  useEffect(() =>
+  const loadCalendar = useCallback((dayToOpen?: string, hourToKeep?: string, knownDays?: string[]) =>
   {
+    listRequest.current?.abort();
     const controller = new AbortController();
-    void fetch('/api/responses', { cache: 'no-store', signal: controller.signal })
-      .then(async (response) =>
+    listRequest.current = controller;
+    return readCalendar(controller.signal, dayToOpen, hourToKeep, knownDays)
+      .then(selection =>
       {
-        if (!response.ok)
-        {
-          throw new Error('Não foi possível listar os arquivos salvos.');
-        }
-        setFiles(await response.json() as SavedResponse[]);
+        if (controller.signal.aborted) return;
+        setCalendar(selection);
+        return selection.files;
       })
       .catch((failure: unknown) =>
       {
         if (!controller.signal.aborted)
         {
-          setListError(failure instanceof Error ? failure.message : 'Falha ao listar arquivos.');
+          setListError(failure instanceof Error ? failure.message : 'Falha ao carregar o calendário.');
         }
       })
       .finally(() =>
       {
-        if (!controller.signal.aborted)
-        {
-          setLoadingList(false);
-        }
+        if (!controller.signal.aborted) setLoadingList(false);
       });
-    return () => controller.abort();
   }, []);
 
-  function showBody(name: string, body: string, id: string | null)
+  useEffect(() =>
+  {
+    void loadCalendar();
+    return () => listRequest.current?.abort();
+  }, [loadCalendar]);
+
+  function showBody(name: string, body: string, id: string | null, title = name)
   {
     let snapshot: Snapshot | null = null;
     let parseError = '';
@@ -128,7 +135,7 @@ export function ResponseDashboard()
     {
       parseError = 'Este body não contém JSON válido. O texto recebido está disponível abaixo.';
     }
-    setLoaded({ id, name, body, snapshot, error: parseError });
+    setLoaded({ id, name: title, body, snapshot, error: parseError });
     if (!id || !snapshot?.isGlobalPosition || !loaded?.snapshot?.isGlobalPosition)
     {
       setLine('');
@@ -138,12 +145,13 @@ export function ResponseDashboard()
     setSelectedBus(null);
   }
 
-  async function loadSaved(id: string, available = files)
+  async function loadSaved(file?: SavedResponse)
   {
     const sequence = ++requestSequence.current;
+    const id = file?.id ?? '';
     setSelectedFile(id);
     setError('');
-    if (!id)
+    if (!file)
     {
       setLoaded(null);
       setLine('');
@@ -162,14 +170,14 @@ export function ResponseDashboard()
       const body = await response.text();
       if (sequence === requestSequence.current)
       {
-        showBody(available.find((file) => file.id === id)?.label ?? id, body, id);
+        showBody(file.label, body, id, capturedTime(file.recordedAt ?? file.capturedAt ?? file.modifiedAt) + ' · ' + captureSource(file));
       }
     }
     catch (failure)
     {
       if (sequence === requestSequence.current)
       {
-        setSelectedFile(loaded?.id ?? '');
+        setSelectedFile(displayedFile?.id ?? '');
         setError(failure instanceof Error ? failure.message : 'Falha ao abrir arquivo.');
       }
     }
@@ -184,31 +192,31 @@ export function ResponseDashboard()
 
   async function refresh()
   {
-    const sequence = requestSequence.current;
     setLoadingList(true);
     setListError('');
-    try
+    const sequence = requestSequence.current;
+    const available = await loadCalendar(day || undefined, hour);
+    if (available && selectedFile && sequence === requestSequence.current)
     {
-      const response = await fetch('/api/responses', { cache: 'no-store' });
-      if (!response.ok)
-      {
-        throw new Error('Não foi possível listar os arquivos salvos.');
-      }
-      const available = await response.json() as SavedResponse[];
-      setFiles(available);
-      if (selectedFile && sequence === requestSequence.current)
-      {
-        await loadSaved(selectedFile, available);
-      }
+      await loadSaved(available.find(file => file.id === selectedFile));
     }
-    catch (failure)
-    {
-      setListError(failure instanceof Error ? failure.message : 'Falha ao listar arquivos.');
-    }
-    finally
-    {
-      setLoadingList(false);
-    }
+  }
+
+  function browseCalendar()
+  {
+    ++requestSequence.current;
+    setSelectedFile('');
+    setBusy(false);
+    setError('');
+  }
+
+  function chooseDay(value: string)
+  {
+    setLoadingList(true);
+    setListError('');
+    browseCalendar();
+    setCalendar({ days, day: value, files: [], hour: '' });
+    void loadCalendar(value, undefined, days);
   }
 
   async function openLocal(file: File | undefined)
@@ -237,7 +245,7 @@ export function ResponseDashboard()
     {
       if (sequence === requestSequence.current)
       {
-        setSelectedFile(loaded?.id ?? '');
+        setSelectedFile(displayedFile?.id ?? '');
         setError(failure instanceof Error ? failure.message : 'Falha ao ler o arquivo.');
       }
     }
@@ -329,11 +337,13 @@ export function ResponseDashboard()
   const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
   const rows = vehicles.slice(page * pageSize, (page + 1) * pageSize);
 
-  function showCapture(file: SavedResponse, body: string, next: Snapshot)
+  function showCapture(file: SavedResponse, body: string, next: Snapshot, dayFiles: SavedResponse[], captureDay: string)
   {
     ++requestSequence.current;
     setSelectedFile(file.id);
-    setLoaded({ id: file.id, name: file.label, body, snapshot: next, error: '' });
+    setCalendar({ days, day: captureDay, hour: captureClock(file).slice(0, 2), files: dayFiles });
+    const name = capturedTime(file.recordedAt ?? file.capturedAt ?? file.modifiedAt) + ' · ' + captureSource(file);
+    setLoaded({ id: file.id, name, body, snapshot: next, error: '' });
     setLine(routeCode ?? '');
     setPage(0);
     setSelectedBus(null);
@@ -344,26 +354,43 @@ export function ResponseDashboard()
     <div className="flex min-w-0 flex-col gap-6">
       <section className="bg-surface border-line flex min-w-0 flex-col gap-4 rounded-lg border p-5" aria-labelledby="source-heading">
         <h2 id="source-heading" className="font-display text-xl font-bold">Respostas salvas</h2>
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">
-            Arquivo no repositório
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <label className="flex min-w-0 flex-col gap-2 font-bold">
+            Data da coleta
+            <input className={control + ' font-normal'} type="date" list="capture-days" value={day}
+              min={days[0]} max={days.at(-1)} disabled={days.length === 0}
+              onChange={event => chooseDay(event.target.value)} />
+          </label>
+          <datalist id="capture-days">{days.map(value => <option key={value} value={value} />)}</datalist>
+          <label className="flex flex-col gap-2 font-bold">
+            Hora (São Paulo)
+            <select className={control + ' font-normal'} value={hour} disabled={loadingList || !files.length}
+              onChange={event =>
+              {
+                browseCalendar();
+                setCalendar({ ...calendar, hour: event.target.value });
+              }}>
+              {!files.length && <option value="">—</option>}
+              {Array.from(byHour.keys(), value => <option key={value} value={value}>{value}h</option>)}
+            </select>
+          </label>
+          <label className="flex w-full min-w-0 flex-col gap-2 font-bold sm:w-auto sm:min-w-48 sm:flex-1">
+            Horário da captura
             <select className={control + ' w-full min-w-0 font-normal'} value={selectedFile}
-              onChange={(event) => void loadSaved(event.target.value)} disabled={loadingList}>
-              <option value="">Selecione um body</option>
-              <optgroup label="Capturas de /Posicao">
-                {files.filter((file) => file.capturedAt).map((file) => <option key={file.id} value={file.id}>{file.label}</option>)}
-              </optgroup>
-              <optgroup label="Outras respostas">
-                {files.filter((file) => !file.capturedAt).map((file) => <option key={file.id} value={file.id}>{file.label}</option>)}
-              </optgroup>
+              onChange={event => void loadSaved(files.find(file => file.id === event.target.value))}
+              disabled={loadingList || !hour}>
+              <option value="">Selecione um horário</option>
+              {byHour.get(hour)?.map(({ file, label }) => <option key={file.id} value={file.id}>{label}</option>)}
             </select>
           </label>
           <button className={button} disabled={loadingList} onClick={() => void refresh()}>
-            {loadingList ? 'Lendo pastas…' : 'Atualizar arquivos'}
+            {loadingList ? 'Carregando…' : 'Atualizar coletas'}
           </button>
         </div>
-        {!loadingList && files.length === 0 && !listError &&
-          <p className="text-muted">Nenhum body encontrado nas pastas responses. Você também pode abrir um arquivo abaixo.</p>}
+        {!loadingList && !listError && !days.length &&
+          <p className="text-muted" role="status">Nenhuma coleta salva. Você também pode abrir um arquivo abaixo.</p>}
+        {!loadingList && !listError && days.length > 0 && day && !files.length &&
+          <p className="text-muted" role="status">Nenhuma coleta nesta data.</p>}
         <label className="flex flex-col gap-2">
           <span className="font-bold">Abrir arquivo do computador</span>
           <input className="w-full min-w-0 cursor-pointer text-sm file:mr-3 file:cursor-pointer file:rounded-sm file:border file:px-3 file:py-2"
@@ -381,7 +408,7 @@ export function ResponseDashboard()
       {error && <p role="alert">{error}</p>}
       {!loaded && !busy && !error && <p className="text-muted py-6 text-center">Abra uma resposta para visualizar os dados.</p>}
       {loaded && <>
-        <p className="text-muted text-sm break-all">Arquivo: {loaded.name}</p>
+        <p className="text-muted text-sm break-all">{loaded.id ? 'Coleta exibida' : 'Arquivo'} · {loaded.name}</p>
         {loaded.error && <p role="alert">{loaded.error}</p>}
         {snapshot?.isPosition && <>
           <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -425,7 +452,7 @@ export function ResponseDashboard()
               </div>
               <p className={mapStyles.count}>{onMap.toLocaleString('pt-BR')} ônibus no mapa</p>
             </div>
-            {routeCode && loaded.id && <CaptureNavigation files={files} currentId={loaded.id}
+            {routeCode && loaded.id && selectedFile === loaded.id && <CaptureNavigation files={files} days={days} day={day} currentId={loaded.id}
               currentCapture={loaded} routeCode={routeCode} disabled={busy || loadingList} onCapture={showCapture} />}
             {routeCode && search.trim() && <p className="text-muted px-5 pb-2 text-sm">
               A busca filtra a tabela. O mapa mostra a linha {routeCode} nos dois sentidos.

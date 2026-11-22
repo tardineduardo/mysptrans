@@ -4,7 +4,7 @@ import path from 'node:path';
 import { csvFields } from './gtfs-csv';
 import type { LineColorCatalog } from './line-colors';
 import { parseSnapshot } from './positions';
-import { listResponses, readResponse, responseRoots } from './saved-responses';
+import { listDayResponses, listResponseDays, readResponse, responseRoots } from './saved-responses';
 
 export function parseRouteColors(csv: string): LineColorCatalog['colors']
 {
@@ -26,10 +26,19 @@ export function parseRouteColors(csv: string): LineColorCatalog['colors']
   return Object.fromEntries(colors);
 }
 
+async function* recentCityFiles(roots: string[])
+{
+  const days = await listResponseDays(roots);
+  for (const day of days.reverse())
+  {
+    const files = await listDayResponses(day, roots, true);
+    yield* files.reverse();
+  }
+}
+
 async function publishedLines(roots: string[]): Promise<LineColorCatalog['linesByCl']>
 {
-  const cityFiles = (await listResponses(roots, true)).reverse();
-  for (const { id } of cityFiles)
+  for await (const { id } of recentCityFiles(roots))
   {
     try
     {
