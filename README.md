@@ -91,11 +91,13 @@ retornar erro, o controlador mostra o erro e continua no próximo ciclo.
 
 Cada execução do script chamado faz seu login e uma consulta de dados.
 A pausa de 10 segundos é entre execuções de `posicao_linha.py`; o login e
-o GET dentro de cada execução continuam consecutivos. O teste geral salva em
-`responses/posicao.py_<timestamp>/`, com `body` e `body_formatado.json` para JSON
-válido. O teste de linhas salva em `responses/posicao_linha.py_cl_<cl>_<timestamp>/`,
-com `body_cl_<cl>` e `body_cl_<cl>_formatado.json` para JSON válido. O diretório
-atual é preservado: é nele que o token é procurado e `responses/` é criada.
+o GET dentro de cada execução continuam consecutivos. Cada consulta salva apenas
+o corpo original, com os seguintes caminhos:
+
+- `/Posicao`: `responses/posicao.py_<timestamp>/body`
+- `/Posicao/Linha`: `responses/posicao_linha.py_cl_<cl>_<timestamp>/body_cl_<cl>`
+
+Os controladores procuram o token e criam `responses/` no diretório atual.
 
 Se estiver dentro da pasta `python/`, omita o prefixo `python/` dos comandos
 e mantenha o token nessa pasta. Para rodar o teste geral e o teste de linhas
@@ -150,7 +152,7 @@ corpos vazios, texto de erro e KMZ binário. Para abrir um KMZ em outro programa
 você pode copiar o `body` e dar à cópia a extensão `.kmz`, depois de confirmar
 que a resposta contém um KMZ. Os scripts não validam a estrutura esperada pela API.
 
-Nos exemplos Python, uma resposta JSON válida gera automaticamente também
+Na execução direta dos exemplos Python, uma resposta JSON válida gera por padrão também
 **`body_formatado.json`**, ou **`body_cl_<cl>_formatado.json`** em
 `python/posicao_linha.py`, na mesma pasta, com indentação de quatro espaços e
 acentos legíveis. O corpo original é preservado. A formatação usa o módulo

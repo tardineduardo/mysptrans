@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """GET /Posicao/Linha: uma consulta e salvamento da resposta."""
 
+import argparse
 import json
-
 from datetime import datetime, timezone
 from http.cookiejar import CookieJar
 from pathlib import Path
@@ -25,6 +25,10 @@ def consultar(requisicao):
     with resposta:
         return resposta.code, resposta.read()
 
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--somente-body", action="store_true", help="Salvar apenas o corpo original da resposta.")
+args = parser.parse_args()
 
 # Execute na raiz do projeto, onde está sptrans_token.txt.
 token = Path("sptrans_token.txt").read_text(encoding="utf-8").strip()
@@ -65,17 +69,18 @@ arquivo = pasta / f"body_cl_{codigoLinha}"
 arquivo.write_bytes(corpo)
 print(f"HTTP {status} | {len(corpo)} bytes | {arquivo}")
 
-# Criar também uma cópia legível quando a resposta for JSON válido.
-try:
-    dados = json.loads(corpo)
-except (json.JSONDecodeError, UnicodeDecodeError):
-    pass
-else:
-    arquivo_formatado = pasta / f"body_cl_{codigoLinha}_formatado.json"
-    arquivo_formatado.write_text(
-        json.dumps(dados, indent=4, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    print(f"JSON formatado: {arquivo_formatado}")
+if not args.somente_body:
+    try:
+        dados = json.loads(corpo)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        pass
+    else:
+        arquivo_formatado = pasta / f"body_cl_{codigoLinha}_formatado.json"
+        arquivo_formatado.write_text(
+            json.dumps(dados, indent=4, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        print(f"JSON formatado: {arquivo_formatado}")
+
 if status != 200:
     raise SystemExit(1)
