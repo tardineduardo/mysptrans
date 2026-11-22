@@ -94,8 +94,8 @@ A pausa de 10 segundos é entre execuções de `posicao_linha.py`; o login e
 o GET dentro de cada execução continuam consecutivos. Cada consulta salva apenas
 o corpo original, com os seguintes caminhos:
 
-- `/Posicao`: `responses/posicao.py_<timestamp>/body`
-- `/Posicao/Linha`: `responses/posicao_linha.py_cl_<cl>_<timestamp>/body_cl_<cl>`
+- `/Posicao`: `responses/posicao.py_<UTC>_<data-SP>_<hora-SP>/body`
+- `/Posicao/Linha`: `responses/posicao_linha.py_cl_<cl>_<UTC>_<data-SP>_<hora-SP>/body_cl_<cl>`
 
 Os controladores procuram o token e criam `responses/` no diretório atual.
 
@@ -129,14 +129,16 @@ remove as anotações TypeScript; não realiza verificação estática de tipos.
 `responses/` é uma pasta **dentro do projeto**, relativa ao diretório em que
 você executa o programa; não é `/responses` na raiz do sistema operacional.
 O nome da subpasta contém o nome do arquivo-fonte (com a extensão) e o timestamp
-UTC de salvamento: microssegundos em Python/C++ e milissegundos em TypeScript:
+UTC de salvamento (microssegundos em Python/C++ e milissegundos em TypeScript).
+Os coletores Python de `/Posicao` e `/Posicao/Linha` acrescentam a data e a hora
+de São Paulo no formato `_YYYY-MM-DD_HH-MM-SS`. Exemplos:
 
 ```text
-responses/posicao.py_20261120T180000123456Z/body
+responses/posicao.py_20261120T180000123456Z_2026-11-20_15-00-00/body
 responses/posicao.cpp_20261120T180001234567Z/body
 responses/posicao.ts_20261120T180002345Z/body
-responses/posicao_linha.py_cl_12345_20261120T180003456789Z/body_cl_12345
-responses/posicao_linha.py_cl_12345_20261120T180003456789Z/body_cl_12345_formatado.json
+responses/posicao_linha.py_cl_12345_20261120T180003456789Z_2026-11-20_15-00-03/body_cl_12345
+responses/posicao_linha.py_cl_12345_20261120T180003456789Z_2026-11-20_15-00-03/body_cl_12345_formatado.json
 ```
 
 A pasta é criada automaticamente. Cada execução cria uma subpasta nova.

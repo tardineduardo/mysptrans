@@ -9,6 +9,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, Request, build_opener
+from zoneinfo import ZoneInfo
 
 
 # Não seguir redirecionamentos: guardar a resposta desta chamada.
@@ -54,7 +55,9 @@ url = base + "/Posicao"
 status, corpo = consultar(url)
 
 # Uma pasta nova para cada execução. O corpo não é convertido nem comprimido.
-carimbo = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+instante = datetime.now(timezone.utc)
+hora_local = instante.astimezone(ZoneInfo("America/Sao_Paulo"))
+carimbo = f"{instante:%Y%m%dT%H%M%S%fZ}_{hora_local:%Y-%m-%d_%H-%M-%S}"
 pasta = Path("responses") / (Path(__file__).name + "_" + carimbo)
 pasta.mkdir(parents=True, exist_ok=False)
 arquivo = pasta / "body"

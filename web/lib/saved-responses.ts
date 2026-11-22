@@ -56,7 +56,7 @@ async function entries(directory: string)
 
 function globalCaptureTime(folder: string): string | undefined
 {
-  const match = /^posicao(?:_simples)?\.(?:py|cpp|ts)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{0,6})Z$/.exec(folder);
+  const match = /^posicao(?:_simples)?\.(?:py|cpp|ts)_(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{0,6})Z(?:_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})?$/.exec(folder);
   if (!match)
   {
     return;
