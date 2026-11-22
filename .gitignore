@@ -21,3 +21,4 @@ __pycache__/
 # Coletas locais dos scripts Python
 /python/responses/*
 !/python/responses/renomear_pastas.sh
+/python/script.log
