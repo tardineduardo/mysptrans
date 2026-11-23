@@ -25,8 +25,9 @@ O servidor escuta somente em `127.0.0.1`. Use Ctrl+C para parar. As alterações
 1. No calendário, escolha o dia da coleta em São Paulo. Selecione a hora e depois a captura pelo horário exato e pelo tipo de consulta. Para usar um arquivo local, escolha **Abrir arquivo do computador**. Arquivos sem extensão, como `body` e `body_cl_123`, também funcionam.
 2. Para comparar posições no mapa, abra uma captura de `/Posicao` e selecione o letreiro em **Linha**. O mapa desenha os trajetos oficiais do GTFS e mostra os ônibus dos dois sentidos. O sentido 1 tem traço contínuo e o sentido 2, tracejado. A tabela também aceita busca por prefixo, `cl` ou terminal.
 3. Use **← Captura anterior** ou **Próxima captura →**, no teclado ou nos botões do mapa. A navegação procura a captura global anterior ou seguinte com posição válida daquela linha, pela data e hora da coleta. O centro e o zoom ficam fixos. Use **Enquadrar** para ver a linha inteira. O histórico está disponível para arquivos das pastas do repositório.
-4. Use **Atualizar coletas** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
-5. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
+4. Em **Carro**, escolha um prefixo da linha na captura aberta. O mapa e a tabela ficam filtrados pelo prefixo. As setas pulam direto para as capturas com posição válida desse carro na mesma linha, em qualquer sentido. Para retomar o histórico da linha inteira, selecione **Todos os carros**.
+5. Use **Atualizar coletas** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
+6. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
 
 O seletor procura automaticamente estas pastas, relativas à raiz do repositório:
 

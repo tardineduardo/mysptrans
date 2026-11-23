@@ -198,6 +198,59 @@ describe('visualização dos bodies', () =>
     expect(screen.getByTestId('map-count')).toBe(map);
   });
 
+  it('isola o carro por prefixo e pula coletas sem sua posição na linha', async () =>
+  {
+    const stamps = ['00:58', '00:59', '01:00', '01:01'];
+    const files = stamps.map((clock, index) => ({
+      id: `capture-${index}`, label: 'body', bytes: 30, modifiedAt: '',
+      capturedAt: `2026-11-21T${clock}:00.000000Z`,
+    }));
+    const group = (c: string, sl: number, ...prefixes: number[]) =>
+      ({ c, sl, vs: prefixes.map(p => ({ p, py: -23.5, px: -46.6 })) });
+    const bodies = [
+      { l: [group('701A-10', 1, 21181, 211810)] },
+      { l: [group('701A-10', 1, 211810), group('8000-10', 1, 21181)] },
+      { l: [{ c: '701A-10', vs: [{ p: 21181 }] }, group('701A-10', 1, 211810)] },
+      { l: [group('701A-10', 2, 211810, 21181)] },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    {
+      if (url === '/api/responses?calendar=days') return Response.json(['2026-11-20']);
+      if (url === '/api/responses?date=2026-11-20') return Response.json(files);
+      if (url === '/api/line-colors') return Response.json({ colors: {}, linesByCl: {} });
+      const index = files.findIndex(file => url === '/api/responses?id=' + file.id);
+      if (index >= 0) return Response.json(bodies[index]);
+      throw new Error('Requisição inesperada: ' + url);
+    }));
+    render(<ResponseDashboard />);
+    await screen.findByRole('button', { name: 'Atualizar coletas' });
+    const hour = screen.getByRole('combobox', { name: 'Hora (São Paulo)' });
+    const capture = screen.getByRole('combobox', { name: 'Horário da captura' });
+    fireEvent.change(hour, { target: { value: '21' } });
+    fireEvent.change(capture, { target: { value: files[0]?.id } });
+    const line = await screen.findByRole('combobox', { name: 'Linha' });
+    fireEvent.change(line, { target: { value: '701A-10' } });
+    const car = screen.getByRole('combobox', { name: 'Carro' });
+    expect(screen.getByTestId('map-count')).toHaveTextContent('2');
+
+    fireEvent.change(car, { target: { value: '21181' } });
+    expect(screen.getByTestId('map-count')).toHaveTextContent('1');
+    expect(within(screen.getByRole('table')).queryByRole('button', { name: '211810' })).not.toBeInTheDocument();
+    fireEvent.keyDown(car, { key: 'ArrowRight' });
+    await waitFor(() => expect(capture).toHaveValue(files[3]?.id));
+    expect(hour).toHaveValue('22');
+    expect(car).toHaveValue('21181');
+    expect(screen.getByTestId('map-count')).toHaveAttribute('data-direction', '2');
+    fireEvent.keyDown(car, { key: 'ArrowLeft' });
+    await waitFor(() => expect(capture).toHaveValue(files[0]?.id));
+    expect(car).toHaveValue('21181');
+
+    fireEvent.change(car, { target: { value: '' } });
+    expect(screen.getByTestId('map-count')).toHaveTextContent('2');
+    fireEvent.keyDown(car, { key: 'ArrowRight' });
+    await waitFor(() => expect(capture).toHaveValue(files[1]?.id));
+  });
+
   it('aceita uma resposta vazia e apresenta outros endpoints como tabela', async () =>
   {
     const name = 'posicao.py_20261120/body';

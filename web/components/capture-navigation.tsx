@@ -15,6 +15,7 @@ type Props =
   currentId: string;
   currentCapture: Capture;
   routeCode: string;
+  vehiclePrefix?: string;
   disabled: boolean;
   onCapture: (file: SavedResponse, body: string, snapshot: Snapshot, dayFiles: SavedResponse[], day: string) => void;
 };
@@ -61,15 +62,16 @@ function globalCaptures(files: SavedResponse[])
     .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.id.localeCompare(b.id));
 }
 
-export function CaptureNavigation({ day, selectedHour, days, files, currentId, currentCapture, routeCode, disabled, onCapture }: Props)
+export function CaptureNavigation({ day, selectedHour, days, files, currentId, currentCapture, routeCode,
+  vehiclePrefix, disabled, onCapture }: Props)
 {
   const dates = useMemo(() => [...days].sort(), [days]);
   const dayIndex = dates.indexOf(day);
   const timeline = useMemo(() => globalCaptures(files), [files]);
   const index = timeline.findIndex(file => file.id === currentId);
   const current = timeline[index];
-  const context = useMemo(() => ({ dates, dayIndex, timeline, index, routeCode, disabled, selectedHour }),
-    [dates, dayIndex, timeline, index, routeCode, disabled, selectedHour]);
+  const context = useMemo(() => ({ dates, dayIndex, timeline, index, routeCode, vehiclePrefix, disabled, selectedHour }),
+    [dates, dayIndex, timeline, index, routeCode, vehiclePrefix, disabled, selectedHour]);
   const [feedback, setFeedback] = useState<{
     context: typeof context; pending?: boolean; end?: Step; message?: string;
   } | null>(null);
@@ -116,7 +118,8 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
           remember(cache.current, key, capture);
           const { snapshot } = capture;
           if (snapshot?.isGlobalPosition && snapshot.vehicles.some(bus =>
-            bus.line.code === routeCode && bus.latitude !== null && bus.longitude !== null))
+            bus.line.code === routeCode && (!vehiclePrefix || bus.prefix === vehiclePrefix) &&
+            bus.latitude !== null && bus.longitude !== null))
           {
             setFeedback(null);
             onCapture(file, capture.body, snapshot, dayFiles, date);
@@ -124,9 +127,9 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
           }
         }
       }
-      setFeedback({ context, end: step, message: step === -1
-        ? 'Nenhuma captura anterior com posição para esta linha.'
-        : 'Nenhuma captura seguinte com posição para esta linha.' });
+      const direction = step === -1 ? 'anterior' : 'seguinte';
+      const target = vehiclePrefix ? `o carro ${vehiclePrefix}` : 'esta linha';
+      setFeedback({ context, end: step, message: `Nenhuma captura ${direction} com posição para ${target}.` });
     }
     catch
     {
@@ -139,7 +142,8 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
     {
       if (request.current === controller) request.current = null;
     }
-  }, [context, dates, day, dayIndex, disabled, files, index, nextAvailable, onCapture, previousAvailable, routeCode, timeline]);
+  }, [context, dates, day, dayIndex, disabled, files, index, nextAvailable, onCapture, previousAvailable,
+    routeCode, timeline, vehiclePrefix]);
 
   useLayoutEffect(() =>
   {
@@ -159,7 +163,8 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
   }, [current, disabled, move]);
 
   if (!current?.capturedAt) return null;
-  return <nav aria-label="Histórico de posições da linha" className="border-line flex flex-wrap items-center gap-3 border-t px-5 py-3">
+  return <nav aria-label={vehiclePrefix ? `Histórico do carro ${vehiclePrefix}` : 'Histórico de posições da linha'}
+    className="border-line flex flex-wrap items-center gap-3 border-t px-5 py-3">
     <button type="button" className={button} aria-keyshortcuts="ArrowLeft"
       disabled={disabled || status?.pending || !previousAvailable} onClick={() => void move(-1)}>
       <span aria-hidden="true">← </span>Captura anterior

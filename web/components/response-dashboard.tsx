@@ -16,6 +16,7 @@ const control = 'border-line bg-surface focus-visible:outline-focus min-h-11 rou
 const button = control + ' cursor-pointer font-bold disabled:cursor-default disabled:opacity-50';
 const pageSize = 100;
 const emptyCatalog: LineColorCatalog = { colors: {}, linesByCl: {} };
+const prefixOrder = new Intl.Collator('pt-BR', { numeric: true });
 
 interface LoadedBody
 {
@@ -87,6 +88,7 @@ export function ResponseDashboard()
   const [error, setError] = useState('');
   const [catalog, setCatalog] = useState<LineColorCatalog | null>(null);
   const [line, setLine] = useState('');
+  const [vehiclePrefix, setVehiclePrefix] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
   const [selectedBus, setSelectedBus] = useState<string | null>(null);
@@ -140,6 +142,7 @@ export function ResponseDashboard()
     {
       setLine('');
       setSearch('');
+      setVehiclePrefix('');
     }
     setPage(0);
     setSelectedBus(null);
@@ -156,6 +159,7 @@ export function ResponseDashboard()
       setLoaded(null);
       setLine('');
       setSearch('');
+      setVehiclePrefix('');
       setBusy(false);
       return;
     }
@@ -303,7 +307,7 @@ export function ResponseDashboard()
     }
     return Array.from(options).sort(([a], [b]) => a.localeCompare(b));
   }, [prepared, snapshot, line]);
-  const vehicles = useMemo(() =>
+  const matchingVehicles = useMemo(() =>
   {
     const query = search.trim().toLowerCase();
     return prepared.vehicles.filter((bus) =>
@@ -323,15 +327,27 @@ export function ResponseDashboard()
     {
       return line;
     }
-    const visibleCodes = new Set(vehicles.filter(hasLocation).map((bus) => bus.line.code));
+    const visibleCodes = new Set(matchingVehicles.filter(hasLocation).map((bus) => bus.line.code));
     if (!visibleCodes.size && !search.trim())
     {
       for (const item of prepared.lines) visibleCodes.add(item.code);
     }
     return visibleCodes.size === 1 ? visibleCodes.values().next().value || null : null;
-  }, [snapshot, line, vehicles, search, prepared]);
-  const mapVehicles = useMemo(() => routeCode
-    ? prepared.vehicles.filter((bus) => bus.line.code === routeCode) : vehicles, [prepared, routeCode, vehicles]);
+  }, [snapshot, line, matchingVehicles, search, prepared]);
+  const routeVehicles = useMemo(() => routeCode
+    ? prepared.vehicles.filter((bus) => bus.line.code === routeCode) : matchingVehicles,
+  [prepared, routeCode, matchingVehicles]);
+  const vehicleOptions = useMemo(() =>
+  {
+    if (!routeCode) return [];
+    const prefixes = new Set(routeVehicles.map(bus => bus.prefix).filter(Boolean));
+    if (vehiclePrefix) prefixes.add(vehiclePrefix);
+    return [...prefixes].sort(prefixOrder.compare);
+  }, [routeCode, routeVehicles, vehiclePrefix]);
+  const vehicles = vehiclePrefix
+    ? matchingVehicles.filter(bus => bus.prefix === vehiclePrefix) : matchingVehicles;
+  const mapVehicles = useMemo(() => vehiclePrefix
+    ? routeVehicles.filter(bus => bus.prefix === vehiclePrefix) : routeVehicles, [routeVehicles, vehiclePrefix]);
   const located = vehicles.filter(hasLocation).length;
   const onMap = mapVehicles.filter(hasLocation).length;
   const historyId = routeCode ? files.find(file => file.id === loaded?.id && file.capturedAt)?.id : undefined;
@@ -428,6 +444,7 @@ export function ResponseDashboard()
               <select className={control + ' min-w-0 font-normal'} data-history-arrows="" value={line} onChange={(event) =>
               {
                 setLine(event.target.value);
+                setVehiclePrefix('');
                 setPage(0);
                 setSelectedBus(null);
               }}>
@@ -435,6 +452,24 @@ export function ResponseDashboard()
                 {lineOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
+            {routeCode && <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">Carro
+              <select className={control + ' min-w-0 font-normal'} data-history-arrows="" value={vehiclePrefix}
+                onChange={event =>
+                {
+                  const prefix = event.target.value;
+                  setVehiclePrefix(prefix);
+                  if (prefix)
+                  {
+                    setLine(routeCode);
+                    setSearch('');
+                  }
+                  setPage(0);
+                  setSelectedBus(null);
+                }}>
+                <option value="">Todos os carros</option>
+                {vehicleOptions.map(prefix => <option key={prefix} value={prefix}>{prefix}</option>)}
+              </select>
+            </label>}
             <label className="flex flex-1 flex-col gap-2 font-bold">Buscar linha ou ônibus
               <input className={control + ' font-normal'} value={search} placeholder="Prefixo, linha, cl ou terminal"
                 onChange={(event) =>
@@ -454,9 +489,12 @@ export function ResponseDashboard()
               <p className={mapStyles.count}>{onMap.toLocaleString('pt-BR')} ônibus no mapa</p>
             </div>
             {routeCode && historyId && <CaptureNavigation files={files} days={days} day={day} selectedHour={hour} currentId={historyId}
-              currentCapture={loaded} routeCode={routeCode} disabled={busy || loadingList} onCapture={showCapture} />}
+              currentCapture={loaded} routeCode={routeCode} vehiclePrefix={vehiclePrefix}
+              disabled={busy || loadingList} onCapture={showCapture} />}
             {routeCode && search.trim() && <p className="text-muted px-5 pb-2 text-sm">
-              A busca filtra a tabela. O mapa mostra a linha {routeCode} nos dois sentidos.
+              A busca filtra a tabela. {vehiclePrefix
+                ? `O mapa mostra o carro ${vehiclePrefix}.`
+                : `O mapa mostra a linha ${routeCode} nos dois sentidos.`}
             </p>}
             <PositionsMap vehicles={mapVehicles} selected={selectedBus} routeCode={routeCode}
               routeColor={routeCode ? catalog?.colors[routeCode] ?? null : null} />
