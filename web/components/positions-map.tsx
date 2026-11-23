@@ -6,6 +6,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import type { MapPosition } from '../lib/line-colors';
 import type { LineShape } from '../lib/line-shapes';
 import { VehicleColors } from '../lib/vehicle-colors';
+import { candidateFile, candidatePane, candidateRoute, drawCandidatePoints, loadCandidatePoints } from './candidate-points';
 import { addVehicleMarkers, showVehicle } from './map-markers';
 import { geographyOptions, type GeographySettings, geometryRules, loadGeography } from './osm-geography';
 import styles from './positions-map.module.css';
@@ -28,6 +29,7 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
   const [layers, setLayers] = useState<GeographySettings>({ roads: true, water: true, green: true, buildings: true });
   const [showMetro, setShowMetro] = useState(false);
   const [stationNames, setStationNames] = useState(false);
+  const [pointsFailed, setPointsFailed] = useState(false);
   const [baseFailed, setBaseFailed] = useState(false);
   const [route, setRoute] = useState<{ code: string; paths: LineShape[]; failed: boolean } | null>(null);
   const geography = useRef<Awaited<ReturnType<typeof loadGeography>> | null>(null);
@@ -69,6 +71,10 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
     const routesPane = instance.createPane('busRoutes');
     routesPane.style.zIndex = '425';
     routesPane.style.pointerEvents = 'none';
+    const pointsPane = instance.createPane(candidatePane);
+    // Leaflet markers use pane 600 and popups use pane 700.
+    pointsPane.style.zIndex = '625';
+    pointsPane.style.pointerEvents = 'none';
     L.control.zoom({ zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(instance);
     L.control.scale({ imperial: false }).addTo(instance);
     const controller = new AbortController();
@@ -147,6 +153,28 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
     }
     return () => { shapes.remove(); };
   }, [activeRoute, routeColor]);
+
+  useEffect(() =>
+  {
+    const instance = map.current;
+    if (!instance || routeCode !== candidateRoute) return;
+    const controller = new AbortController();
+    const layer = L.layerGroup().addTo(instance);
+    void loadCandidatePoints(controller.signal).then(points =>
+    {
+      if (controller.signal.aborted) return;
+      drawCandidatePoints(layer, points);
+      setPointsFailed(false);
+    }).catch(() =>
+    {
+      if (!controller.signal.aborted) setPointsFailed(true);
+    });
+    return () =>
+    {
+      controller.abort();
+      layer.remove();
+    };
+  }, [routeCode]);
 
   useEffect(() =>
   {
@@ -245,6 +273,10 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
             style={{ '--route-color': routeColor ?? undefined } as CSSProperties} />
           Traçado da linha {routeCode}
         </> : 'Cor do ponto · linha SPTrans'}</li>
+        {routeCode === candidateRoute && <>
+          <li><span className={styles.candidateOutbound} aria-hidden="true" /> Posição candidata · sentido 1</li>
+          <li><span className={styles.candidateInbound} aria-hidden="true" /> Posição candidata · sentido 2</li>
+        </>}
         {routeCode && <li>Cor do ônibus · prefixo do veículo</li>}
         {Array.from(new Set(activeRoute?.paths.map((path) => path.direction))).map((direction) =>
           <li key={direction}>
@@ -256,6 +288,8 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
         <li><span className={styles.swatch}>?</span> Sentido desconhecido</li>
         {!routeCode && <li><span aria-hidden="true" className={styles.groupSwatch}>#</span> Ônibus agrupados</li>}
       </ul>
+      {routeCode === candidateRoute && <a className={styles.note} href={candidateFile} download>Baixar pontos candidatos (TXT)</a>}
+      {routeCode === candidateRoute && pointsFailed && <p role="status" className={styles.note}>Não foi possível carregar os pontos candidatos da linha.</p>}
       {baseFailed && <p role="status" className={styles.note}>A base do OpenStreetMap está indisponível. Os ônibus da captura e as estações do GTFS continuam visíveis.</p>}
       {routeCode && !bounds.isValid() && <p role="status" className={styles.note}>Nenhum ônibus com posição disponível nesta captura da linha.</p>}
       {activeRoute && !activeRoute.paths.length && <p role="status" className={styles.note}>

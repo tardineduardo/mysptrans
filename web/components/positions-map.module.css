@@ -176,6 +176,23 @@
 .pathKey[data-direction='2'] { border-top-style: dashed; }
 .pathKey[data-direction=''] { border-top-style: dotted; }
 
+.candidateOutbound,
+.candidateInbound {
+  display: inline-block;
+  border: 1.25px solid #173853;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  background: #a4e3ff;
+}
+
+.candidateInbound {
+  width: 6px;
+  height: 6px;
+  border-color: #542900;
+  background: #ffbe55;
+}
+
 .groupSwatch {
   display: inline-grid;
   place-items: center;

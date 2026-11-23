@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { prepareMapPositions } from '../lib/line-colors';
 import { parseSnapshot } from '../lib/positions';
+import { candidateFile, candidatePane } from './candidate-points';
 import PositionsMap from './positions-map';
 
 vi.mock('./osm-geography', () => ({
@@ -26,7 +27,12 @@ it('mantém o trajeto dos dois sentidos e a câmera ao trocar de captura, inclus
     { direction: '1', points: [[-23.52, -46.65], [-23.55, -46.62]] },
     { direction: '2', points: [[-23.55, -46.62], [-23.53, -46.65]] },
   ];
-  const fetchRoute = vi.fn(async () => Response.json({ paths }));
+  const file = [
+    'linha\tsentido\tcl\tshape_id\tordem\tlatitude\tlongitude\tdistancia_m',
+    '701A-10\t1\t689\t80407\t1\t-23.52\t-46.65\t15',
+    '701A-10\t2\t33457\t71696\t1\t-23.52\t-46.65\t15',
+  ].join('\n');
+  const fetchRoute = vi.fn(async (url: string) => url === candidateFile ? new Response(file) : Response.json({ paths }));
   vi.stubGlobal('fetch', fetchRoute);
   const setView = vi.spyOn(L.Map.prototype, 'setView');
   const fitBounds = vi.spyOn(L.Map.prototype, 'fitBounds');
@@ -43,6 +49,16 @@ it('mantém o trajeto dos dois sentidos e a câmera ao trocar de captura, inclus
   const pane = map.getPane('busRoutes');
   if (!pane) throw new Error('Camada de trajetos ausente');
   await waitFor(() => expect(pane.querySelectorAll('path')).toHaveLength(2));
+  const pointsPane = map.getPane(candidatePane);
+  if (!pointsPane) throw new Error('Camada de pontos candidatos ausente');
+  await waitFor(() => expect(pointsPane.querySelectorAll('path')).toHaveLength(2));
+  // Both directions include the same coordinates as bus 100.
+  expect(Number(pointsPane.style.zIndex)).toBeGreaterThan(600);
+  expect(pointsPane.style.pointerEvents).toBe('none');
+  expect(pointsPane.querySelector('.leaflet-interactive')).toBeNull();
+  const dots = Array.from(pointsPane.querySelectorAll('path'));
+  expect(dots[0]?.getAttribute('fill')).not.toBe(dots[1]?.getAttribute('fill'));
+  expect(screen.getByRole('link', { name: 'Baixar pontos candidatos (TXT)' })).toHaveAttribute('href', candidateFile);
   const lines = Array.from(pane.querySelectorAll('path'));
   expect(lines.map(path => path.getAttribute('stroke'))).toEqual([color, color]);
   expect(lines[0]?.hasAttribute('stroke-dasharray')).toBe(false);
@@ -57,14 +73,19 @@ it('mantém o trajeto dos dois sentidos e a câmera ao trocar de captura, inclus
     expect(map.getCenter()).toEqual(center);
     expect(map.getZoom()).toBe(13);
     expect(pane.querySelectorAll('path')).toHaveLength(2);
+    expect(Array.from(pointsPane.querySelectorAll('path'))).toEqual(dots);
   }
-  expect(fetchRoute).toHaveBeenCalledTimes(1);
+  expect(fetchRoute.mock.calls.map(([url]) => url).sort()).toEqual(['/api/line-shapes?code=701A-10', candidateFile]);
   expect(fitBounds).toHaveBeenCalledTimes(fits);
   fireEvent.click(screen.getByRole('button', { name: 'Enquadrar' }));
   expect(fitBounds).toHaveBeenCalledTimes(fits + 1);
 
   view.rerender(<PositionsMap vehicles={vehicles} selected={null} routeCode={null} routeColor={null} />);
   expect(pane.querySelectorAll('path')).toHaveLength(0);
+  expect(pointsPane.querySelectorAll('path')).toHaveLength(0);
+  view.rerender(<PositionsMap vehicles={[]} selected={null} routeCode="8000-10" routeColor={null} />);
+  await waitFor(() => expect(pane.querySelectorAll('path')).toHaveLength(2));
+  expect(pointsPane.querySelectorAll('path')).toHaveLength(0);
 });
 
 it('preserva a cor do carro ao avançar e voltar mesmo se o prefixo mudar de posição ou de sentido', async () =>
