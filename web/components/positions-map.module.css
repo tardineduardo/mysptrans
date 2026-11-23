@@ -76,7 +76,7 @@
 .canvas {
   z-index: 0;
   width: 100%;
-  height: clamp(25rem, 55vh, 33rem);
+  height: clamp(30rem, 75svh, 55rem);
   background: color-mix(in srgb, var(--color-surface) 50%, var(--color-bg));
   font-family: var(--font-sans);
 }
@@ -325,7 +325,7 @@
 
 @media (max-width: 40rem) {
   .toolbar, .footer { padding-inline: .8rem; gap: .5rem .75rem; }
-  .canvas { height: clamp(20rem, 56svh, 26rem); }
+  .canvas { height: clamp(23rem, 68svh, 40rem); }
   .legend { gap: .3rem .8rem; }
 }
 

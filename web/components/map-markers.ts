@@ -142,17 +142,21 @@ function addMapMarker(map: L.Map, layer: L.LayerGroup, group: MapGroup<MapPositi
   marker.on('click', () => count === 1 ? showVehicle(map, bus) : showGroup(map, group, vehicleColors));
 }
 
-export function addVehicleMarkers(map: L.Map, vehicles: MapPosition[], vehicleColors?: VehicleColors)
+export function addVehicleMarkers(
+  map: L.Map,
+  vehicles: MapPosition[],
+  { cluster = true, vehicleColors }: { cluster?: boolean; vehicleColors?: VehicleColors } = {},
+)
 {
   const layer = L.layerGroup().addTo(map);
   let groupedZoom = -1;
   let groups: ReturnType<typeof groupPositions<MapPosition>> = [];
   function draw()
   {
-    const zoom = map.getZoom();
+    const zoom = cluster ? map.getZoom() : INDIVIDUAL_ZOOM;
     if (zoom !== groupedZoom)
     {
-      groups = groupPositions(vehicles, zoom, (lat, lng) => map.project([lat, lng], zoom));
+      groups = groupPositions(vehicles, zoom, (lat, lng) => map.project([lat, lng], zoom), cluster);
       groupedZoom = zoom;
     }
     layer.clearLayers();

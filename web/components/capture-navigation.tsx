@@ -9,6 +9,7 @@ type Step = -1 | 1;
 type Props =
 {
   day: string;
+  selectedHour: string;
   days: string[];
   files: SavedResponse[];
   currentId: string;
@@ -60,15 +61,15 @@ function globalCaptures(files: SavedResponse[])
     .sort((a, b) => a.capturedAt.localeCompare(b.capturedAt) || a.id.localeCompare(b.id));
 }
 
-export function CaptureNavigation({ day, days, files, currentId, currentCapture, routeCode, disabled, onCapture }: Props)
+export function CaptureNavigation({ day, selectedHour, days, files, currentId, currentCapture, routeCode, disabled, onCapture }: Props)
 {
   const dates = useMemo(() => [...days].sort(), [days]);
   const dayIndex = dates.indexOf(day);
   const timeline = useMemo(() => globalCaptures(files), [files]);
   const index = timeline.findIndex(file => file.id === currentId);
   const current = timeline[index];
-  const context = useMemo(() => ({ dates, dayIndex, timeline, index, routeCode, disabled }),
-    [dates, dayIndex, timeline, index, routeCode, disabled]);
+  const context = useMemo(() => ({ dates, dayIndex, timeline, index, routeCode, disabled, selectedHour }),
+    [dates, dayIndex, timeline, index, routeCode, disabled, selectedHour]);
   const [feedback, setFeedback] = useState<{
     context: typeof context; pending?: boolean; end?: Step; message?: string;
   } | null>(null);

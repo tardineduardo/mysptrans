@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as L from 'leaflet';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -114,4 +114,35 @@ it('preserva a cor do carro ao avançar e voltar mesmo se o prefixo mudar de pos
   view.rerender(<PositionsMap vehicles={first} selected={null} routeCode={null} routeColor={null} />);
   expect(color(100)).toBe(routeColor);
   expect(color(101)).toBe(routeColor);
+});
+
+it('mantém um marcador por ônibus da linha e agrupa na visão geral', () =>
+{
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  vi.stubGlobal('fetch', async () => Response.json({ paths: [] }));
+  const routeCode = '701A-10';
+  const snapshot = parseSnapshot(JSON.stringify({ l: [{ c: routeCode, sl: 1, vs: [
+    { p: 100, py: -23.55, px: -46.65 },
+    { p: 101, py: -23.55001, px: -46.65 },
+    { p: 102, py: -23.55, px: -46.65 },
+  ] }] }), 'body');
+  const { vehicles } = prepareMapPositions(snapshot, { colors: {}, linesByCl: {} });
+  const props = { selected: null, routeColor: null, vehicles };
+  const setView = vi.spyOn(L.Map.prototype, 'setView');
+  const view = render(<PositionsMap {...props} routeCode={routeCode} />);
+  const map = setView.mock.instances[0] as L.Map;
+  act(() => { map.setZoom(10, { animate: false }); });
+  for (const prefix of [100, 101, 102])
+  {
+    expect(screen.getByTitle(new RegExp('^Ônibus ' + prefix + ' '))).toBeInTheDocument();
+  }
+  expect(screen.queryByTitle('3 ônibus agrupados')).not.toBeInTheDocument();
+  expect(screen.queryByText('Ônibus agrupados')).not.toBeInTheDocument();
+
+  view.rerender(<PositionsMap {...props} routeCode={null} />);
+  act(() => { map.setZoom(10, { animate: false }); });
+  expect(screen.getByTitle('3 ônibus agrupados')).toBeInTheDocument();
+  expect(screen.queryByTitle(/^Ônibus 100 /)).not.toBeInTheDocument();
 });

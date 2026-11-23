@@ -14,10 +14,11 @@ export function groupPositions<T extends BusPosition>(
   vehicles: T[],
   zoom: number,
   project: (lat: number, lng: number) => { x: number; y: number },
+  cluster = true,
 ): MapGroup<T>[]
 {
   const groups = new Map<string, MapGroup<T>>();
-  for (const vehicle of vehicles)
+  for (const [index, vehicle] of vehicles.entries())
   {
     const { latitude, longitude } = vehicle;
     if (latitude === null || longitude === null || !Number.isFinite(latitude) ||
@@ -25,8 +26,8 @@ export function groupPositions<T extends BusPosition>(
     {
       continue;
     }
-    let key = `${latitude},${longitude}`;
-    if (zoom < INDIVIDUAL_ZOOM)
+    let key = cluster ? `${latitude},${longitude}` : String(index);
+    if (cluster && zoom < INDIVIDUAL_ZOOM)
     {
       const { x, y } = project(latitude, longitude);
       key = `${Math.floor(x / CELL_SIZE)},${Math.floor(y / CELL_SIZE)}`;

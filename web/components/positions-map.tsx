@@ -187,7 +187,7 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
       }
       colors.assign(vehicles.map((bus) => bus.prefix));
     }
-    return addVehicleMarkers(instance, vehicles, colors);
+    return addVehicleMarkers(instance, vehicles, { cluster: !routeCode, vehicleColors: colors });
   }, [vehicles, routeCode]);
 
   useEffect(() =>
@@ -254,7 +254,7 @@ export default function PositionsMap({ vehicles, selected, routeCode, routeColor
           </li>)}
         <li><span className={styles.swatch}>1</span><span className={styles.swatch}>2</span> Sentido</li>
         <li><span className={styles.swatch}>?</span> Sentido desconhecido</li>
-        <li><span aria-hidden="true" className={styles.groupSwatch}>#</span> Ônibus agrupados</li>
+        {!routeCode && <li><span aria-hidden="true" className={styles.groupSwatch}>#</span> Ônibus agrupados</li>}
       </ul>
       {baseFailed && <p role="status" className={styles.note}>A base do OpenStreetMap está indisponível. Os ônibus da captura e as estações do GTFS continuam visíveis.</p>}
       {routeCode && !bounds.isValid() && <p role="status" className={styles.note}>Nenhum ônibus com posição disponível nesta captura da linha.</p>}

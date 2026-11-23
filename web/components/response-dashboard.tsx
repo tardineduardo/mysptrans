@@ -334,6 +334,7 @@ export function ResponseDashboard()
     ? prepared.vehicles.filter((bus) => bus.line.code === routeCode) : vehicles, [prepared, routeCode, vehicles]);
   const located = vehicles.filter(hasLocation).length;
   const onMap = mapVehicles.filter(hasLocation).length;
+  const historyId = routeCode ? files.find(file => file.id === loaded?.id && file.capturedAt)?.id : undefined;
   const totalPages = Math.max(1, Math.ceil(vehicles.length / pageSize));
   const rows = vehicles.slice(page * pageSize, (page + 1) * pageSize);
 
@@ -364,7 +365,7 @@ export function ResponseDashboard()
           <datalist id="capture-days">{days.map(value => <option key={value} value={value} />)}</datalist>
           <label className="flex flex-col gap-2 font-bold">
             Hora (São Paulo)
-            <select className={control + ' font-normal'} value={hour} disabled={loadingList || !files.length}
+            <select className={control + ' font-normal'} data-history-arrows="" value={hour} disabled={loadingList || !files.length}
               onChange={event =>
               {
                 browseCalendar();
@@ -376,7 +377,7 @@ export function ResponseDashboard()
           </label>
           <label className="flex w-full min-w-0 flex-col gap-2 font-bold sm:w-auto sm:min-w-48 sm:flex-1">
             Horário da captura
-            <select className={control + ' w-full min-w-0 font-normal'} value={selectedFile}
+            <select className={control + ' w-full min-w-0 font-normal'} data-history-arrows="" value={selectedFile}
               onChange={event => void loadSaved(files.find(file => file.id === event.target.value))}
               disabled={loadingList || !hour}>
               <option value="">Selecione um horário</option>
@@ -452,7 +453,7 @@ export function ResponseDashboard()
               </div>
               <p className={mapStyles.count}>{onMap.toLocaleString('pt-BR')} ônibus no mapa</p>
             </div>
-            {routeCode && loaded.id && selectedFile === loaded.id && <CaptureNavigation files={files} days={days} day={day} currentId={loaded.id}
+            {routeCode && historyId && <CaptureNavigation files={files} days={days} day={day} selectedHour={hour} currentId={historyId}
               currentCapture={loaded} routeCode={routeCode} disabled={busy || loadingList} onCapture={showCapture} />}
             {routeCode && search.trim() && <p className="text-muted px-5 pb-2 text-sm">
               A busca filtra a tabela. O mapa mostra a linha {routeCode} nos dois sentidos.

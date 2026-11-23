@@ -34,7 +34,7 @@ function History({ days = defaultDays, start = 'first' }: { days?: string[]; sta
     <select aria-label="Horário"><option>Horário</option></select>
     <select aria-label="Linha" data-history-arrows><option>701A-10</option></select>
     <output>{id}</output>
-    <CaptureNavigation day={day} days={days} currentId={id} currentCapture={capture} files={dayFiles}
+    <CaptureNavigation day={day} selectedHour="21" days={days} currentId={id} currentCapture={capture} files={dayFiles}
       routeCode="701A-10" disabled={false} onCapture={show} />
   </>;
 }
@@ -115,7 +115,7 @@ describe('histórico da linha', () =>
     const fetchMock = vi.fn((_url: string, _options: RequestInit) => delayed);
     vi.stubGlobal('fetch', fetchMock);
     const onCapture = vi.fn();
-    const props = { days: defaultDays, day: firstDay, files, onCapture, routeCode: '701A-10',
+    const props = { days: defaultDays, day: firstDay, selectedHour: '21', files, onCapture, routeCode: '701A-10',
       currentCapture: initial, currentId: 'first', disabled: false };
     const view = render(<CaptureNavigation {...props} />);
     fireEvent.keyDown(document.body, { key: 'ArrowRight' });
