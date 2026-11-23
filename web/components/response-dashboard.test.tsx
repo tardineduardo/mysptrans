@@ -218,6 +218,10 @@ describe('visualização dos bodies', () =>
       if (url === '/api/responses?calendar=days') return Response.json(['2026-11-20']);
       if (url === '/api/responses?date=2026-11-20') return Response.json(files);
       if (url === '/api/line-colors') return Response.json({ colors: {}, linesByCl: {} });
+      if (url === '/api/vehicle-history?from=capture-0&line=701A-10&prefix=21181&step=1')
+        return Response.json({ file: files[3], day: '2026-11-20' });
+      if (url === '/api/vehicle-history?from=capture-3&line=701A-10&prefix=21181&step=-1')
+        return Response.json({ file: files[0], day: '2026-11-20' });
       const index = files.findIndex(file => url === '/api/responses?id=' + file.id);
       if (index >= 0) return Response.json(bodies[index]);
       throw new Error('Requisição inesperada: ' + url);

@@ -15,7 +15,7 @@ export interface SavedResponse
   capturedAt?: string;
 }
 
-interface ResponseFolder
+export interface ResponseFolder
 {
   root: string;
   directory: string;
@@ -67,7 +67,7 @@ const calendarFormat = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
 });
 
-function localDay(instant: string): string
+export function localDay(instant: string): string
 {
   return calendarFormat.format(new Date(instant));
 }
@@ -111,7 +111,7 @@ async function selectedNames(directory: string)
   return raw.length ? raw : names;
 }
 
-async function filesIn(folder: ResponseFolder, positionsOnly: boolean): Promise<SavedResponse[]>
+async function filesIn(folder: ResponseFolder, positionsOnly: boolean, revisions?: Map<string, string>): Promise<SavedResponse[]>
 {
   const { name, rootIndex, timestamp, root, directory } = folder;
   const global = timestamp && globalFolder.test(name);
@@ -130,6 +130,7 @@ async function filesIn(folder: ResponseFolder, positionsOnly: boolean): Promise<
       const info = await stat(file);
       if (!info.isFile()) continue;
       const modifiedAt = info.mtime.toISOString();
+      revisions?.set(entry, [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':'));
       files.push({
         id: `${rootIndex}/${name}/${entry}`,
         label: `${path.basename(path.dirname(directory))}/responses/${name}/${entry}`,
@@ -144,6 +145,25 @@ async function filesIn(folder: ResponseFolder, positionsOnly: boolean): Promise<
     }
   }
   return files;
+}
+
+/** Discover the citywide capture folders without opening each directory or body. */
+export async function positionFolders(roots: string[])
+{
+  const result: (ResponseFolder & { timestamp: string })[] = [];
+  for await (const folder of foldersIn(roots))
+  {
+    if (folder.timestamp && globalFolder.test(folder.name)) result.push({ ...folder, timestamp: folder.timestamp });
+  }
+  return result;
+}
+
+export async function positionFile(folder: ResponseFolder)
+{
+  const revisions = new Map<string, string>();
+  const [file] = await filesIn(folder, true, revisions);
+  if (!file) return null;
+  return { file, revision: revisions.values().next().value ?? '' };
 }
 
 /** A dated directory needs inspection only until its day has one confirmed body. */

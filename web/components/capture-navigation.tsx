@@ -55,6 +55,14 @@ async function readCapture(file: SavedResponse, signal: AbortSignal): Promise<Ca
   }
 }
 
+async function adjacentVehicleCapture(from: string, line: string, prefix: string, step: Step, signal: AbortSignal)
+{
+  const query = new URLSearchParams({ from, line, prefix, step: String(step) });
+  const response = await fetch('/api/vehicle-history?' + query, { cache: 'no-store', signal });
+  if (!response.ok) throw new Error('Falha ao procurar o carro.');
+  return await response.json() as { file: SavedResponse | null; day: string | null };
+}
+
 function globalCaptures(files: SavedResponse[])
 {
   return files
@@ -99,31 +107,49 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
     const controller = new AbortController();
     request.current = controller;
     setFeedback({ context, pending: true, message: 'Procurando a captura…' });
+    async function openMatch(file: SavedResponse, dayFiles: SavedResponse[], date: string)
+    {
+      const key = cacheKey(file);
+      const capture = cache.current.get(key) ?? await readCapture(file, controller.signal);
+      if (controller.signal.aborted) return false;
+      remember(cache.current, key, capture);
+      const { snapshot } = capture;
+      if (!snapshot?.isGlobalPosition || !snapshot.vehicles.some(bus =>
+        bus.line.code === routeCode && (!vehiclePrefix || bus.prefix === vehiclePrefix) &&
+        bus.latitude !== null && bus.longitude !== null)) return false;
+      setFeedback(null);
+      onCapture(file, capture.body, snapshot, dayFiles, date);
+      return true;
+    }
     try
     {
-      const adjacentDays = step === 1 ? dates.slice(dayIndex) : dates.slice(0, dayIndex + 1).reverse();
-      for (const date of adjacentDays)
+      if (vehiclePrefix)
       {
-        const dayFiles = date === day ? files : await readCaptureDay(date, controller.signal);
+        const match = await adjacentVehicleCapture(currentId, routeCode, vehiclePrefix, step, controller.signal);
         if (controller.signal.aborted) return;
-        const captures = date === day ? timeline : globalCaptures(dayFiles);
-        const candidates = step === 1
-          ? captures.slice(date === day ? index + 1 : 0)
-          : captures.slice(0, date === day ? index : captures.length).reverse();
-        for (const file of candidates)
+        if (match.file && match.day)
         {
-          const key = cacheKey(file);
-          const capture = cache.current.get(key) ?? await readCapture(file, controller.signal);
+          const dayFiles = day === match.day && files.some(file => file.id === match.file?.id)
+            ? files : await readCaptureDay(match.day, controller.signal);
           if (controller.signal.aborted) return;
-          remember(cache.current, key, capture);
-          const { snapshot } = capture;
-          if (snapshot?.isGlobalPosition && snapshot.vehicles.some(bus =>
-            bus.line.code === routeCode && (!vehiclePrefix || bus.prefix === vehiclePrefix) &&
-            bus.latitude !== null && bus.longitude !== null))
+          if (!await openMatch(match.file, dayFiles, match.day)) throw new Error('Captura alterada.');
+          return;
+        }
+      }
+      else
+      {
+        const adjacentDays = step === 1 ? dates.slice(dayIndex) : dates.slice(0, dayIndex + 1).reverse();
+        for (const date of adjacentDays)
+        {
+          const dayFiles = date === day ? files : await readCaptureDay(date, controller.signal);
+          if (controller.signal.aborted) return;
+          const captures = date === day ? timeline : globalCaptures(dayFiles);
+          const candidates = step === 1
+            ? captures.slice(date === day ? index + 1 : 0)
+            : captures.slice(0, date === day ? index : captures.length).reverse();
+          for (const file of candidates)
           {
-            setFeedback(null);
-            onCapture(file, capture.body, snapshot, dayFiles, date);
-            return;
+            if (await openMatch(file, dayFiles, date) || controller.signal.aborted) return;
           }
         }
       }
@@ -142,7 +168,7 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
     {
       if (request.current === controller) request.current = null;
     }
-  }, [context, dates, day, dayIndex, disabled, files, index, nextAvailable, onCapture, previousAvailable,
+  }, [context, currentId, dates, day, dayIndex, disabled, files, index, nextAvailable, onCapture, previousAvailable,
     routeCode, timeline, vehiclePrefix]);
 
   useLayoutEffect(() =>

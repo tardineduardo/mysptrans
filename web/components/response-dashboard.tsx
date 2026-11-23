@@ -358,7 +358,8 @@ export function ResponseDashboard()
   {
     ++requestSequence.current;
     setSelectedFile(file.id);
-    setCalendar({ days, day: captureDay, hour: captureClock(file).slice(0, 2), files: dayFiles });
+    const captureDays = days.includes(captureDay) ? days : [...days, captureDay].sort();
+    setCalendar({ days: captureDays, day: captureDay, hour: captureClock(file).slice(0, 2), files: dayFiles });
     const name = capturedTime(file.recordedAt ?? file.capturedAt ?? file.modifiedAt) + ' · ' + captureSource(file);
     setLoaded({ id: file.id, name, body, snapshot: next, error: '' });
     setLine(routeCode ?? '');

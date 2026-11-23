@@ -15,10 +15,11 @@ const initial = { body, snapshot: parseSnapshot(body, 'first') };
 const firstDay = '2026-11-20';
 const defaultDays = [firstDay];
 
-function History({ days = defaultDays, start = 'first' }: { days?: string[]; start?: string })
+function History({ days = defaultDays, start = 'first', prefix, captures = files }:
+  { days?: string[]; start?: string; prefix?: string; captures?: SavedResponse[] })
 {
   const [day, setDay] = useState(firstDay);
-  const [dayFiles, setDayFiles] = useState(files);
+  const [dayFiles, setDayFiles] = useState(captures);
   const [id, setId] = useState(start);
   const [capture, setCapture] = useState(initial);
   function show(file: SavedResponse, text: string, snapshot: Snapshot, adjacentFiles: SavedResponse[], adjacentDay: string)
@@ -35,7 +36,7 @@ function History({ days = defaultDays, start = 'first' }: { days?: string[]; sta
     <select aria-label="Linha" data-history-arrows><option>701A-10</option></select>
     <output>{id}</output>
     <CaptureNavigation day={day} selectedHour="21" days={days} currentId={id} currentCapture={capture} files={dayFiles}
-      routeCode="701A-10" disabled={false} onCapture={show} />
+      routeCode="701A-10" vehiclePrefix={prefix} disabled={false} onCapture={show} />
   </>;
 }
 
@@ -90,6 +91,55 @@ describe('histórico da linha', () =>
       '/api/responses?date=' + noGlobal, '/api/responses?date=' + nextDay, '/api/responses?id=sunday',
       '/api/responses?date=' + noGlobal, '/api/responses?date=' + firstDay,
     ]);
+  });
+
+  it('salta cinco horas em ambas as direções sem baixar os 1.199 bodies intermediários', async () =>
+  {
+    const start = Date.parse('2026-11-20T13:00:00Z');
+    const captures = Array.from({ length: 1201 }, (_, i) => ({
+      id: String(i), label: 'body', bytes: body.length, modifiedAt: '',
+      capturedAt: new Date(start + i * 15000).toISOString(),
+    }));
+    const forward = '/api/vehicle-history?from=0&line=701A-10&prefix=10&step=1';
+    const back = '/api/vehicle-history?from=1200&line=701A-10&prefix=10&step=-1';
+    const lookup = vi.fn(async (url: string) =>
+    {
+      if (url === forward) return Response.json({ file: captures.at(-1), day: firstDay });
+      if (url === back) return Response.json({ file: captures[0], day: firstDay });
+      if (url === '/api/responses?id=1200') return new Response(body);
+      throw new Error('Requisição inesperada: ' + url);
+    });
+    vi.stubGlobal('fetch', lookup);
+    render(<History captures={captures} prefix="10" start="0"/>);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await screen.findByText('1200');
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    await screen.findByText('0');
+    expect(lookup.mock.calls.map(([url]) => url)).toEqual([forward, '/api/responses?id=1200', back]);
+  });
+
+  it('carrega apenas o calendário do dia encontrado e trata o fim do histórico do carro', async () =>
+  {
+    const date = '2026-11-22';
+    const file = { ...files[0], id: 'sunday', capturedAt: '2026-11-22T03:05:00.000000Z' };
+    const later = { ...file, id: 'later', capturedAt: '2026-11-22T03:15:00.000000Z' };
+    const lookup = vi.fn(async (url: string) =>
+    {
+      if (url.startsWith('/api/vehicle-history?from=first&')) return Response.json({ file, day: date });
+      if (url.startsWith('/api/vehicle-history?from=sunday&')) return Response.json({ file: null, day: null });
+      if (url === '/api/responses?date=' + date) return Response.json([file, later]);
+      if (url === '/api/responses?id=sunday') return new Response(body);
+      throw new Error('Requisição inesperada: ' + url);
+    });
+    vi.stubGlobal('fetch', lookup);
+    render(<History prefix="10" days={[firstDay, '2026-11-21', date]} />);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await screen.findByText('sunday');
+    expect(screen.getByLabelText('Data')).toHaveValue(date);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await screen.findByText('Nenhuma captura seguinte com posição para o carro 10.');
+    expect(screen.getByRole('button', { name: 'Próxima captura' })).toBeDisabled();
+    expect(lookup).toHaveBeenCalledTimes(4);
   });
 
   it('preserva a captura em erro de leitura e permite repetir a navegação', async () =>

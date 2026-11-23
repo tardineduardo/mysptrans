@@ -29,6 +29,8 @@ O servidor escuta somente em `127.0.0.1`. Use Ctrl+C para parar. As alterações
 5. Use **Atualizar coletas** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
 6. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
 
+Ao navegar por **Carro**, o servidor mantém um índice local das aparições por linha e prefixo. A primeira busca em um intervalo ainda não indexado pode levar mais tempo. Nas seguintes, o servidor reaproveita o índice e o navegador abre somente o arquivo da captura encontrada.
+
 O seletor procura automaticamente estas pastas, relativas à raiz do repositório:
 
 ```text
