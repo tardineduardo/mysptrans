@@ -66,10 +66,14 @@ def finite_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
-def decode_wire(wire, headers):
+def decode_wire(wire, headers, endpoint=None):
     encoding = headers.get("content-encoding", "").lower().strip()
     if encoding == "gzip":
         return gzip.decompress(wire)
+    # O Olho Vivo também envia "UTF8" em KMZ. Não converter ZIP em texto.
+    # A verificação do contêiner e da presença de KML continua em inspect_kmz.
+    if endpoint in KMZ_PATHS and encoding in ("utf8", "utf-8"):
+        return wire
     if encoding in ("", "identity"):
         return wire
     raise ValueError("Content-Encoding não suportado: " + encoding)
@@ -345,7 +349,7 @@ class Client:
             record["quality"] = "transport_error"
         else:
             try:
-                body = decode_wire(wire, record["headers"])
+                body = decode_wire(wire, record["headers"], endpoint)
                 record["decoded_bytes"] = len(body)
                 record["decoded_sha256"] = hashlib.sha256(body).hexdigest()
                 check, obj, vehicles = inspect_body(body, endpoint, record["status"], record["body_complete"])
@@ -409,7 +413,7 @@ def read_body(folder, record):
     wire = gzip.decompress(path.read_bytes())
     if hashlib.sha256(wire).hexdigest() != record["wire_sha256"]:
         raise ValueError("Hash de resposta divergente")
-    return decode_wire(wire, record.get("headers", {}))
+    return decode_wire(wire, record.get("headers", {}), record.get("endpoint"))
 
 
 def load_sample(folder, record):

@@ -55,6 +55,48 @@ def inspect_kmz(body):
         return {"quality": "invalid_kmz"}
 
 
+def _campo(obj, campo, caminho, tipo):
+    """Distinguir ausência, null e formato inesperado sem imprimir o conteúdo."""
+    nome = caminho + campo
+    if not isinstance(obj, dict):
+        raise ValueError((caminho.rstrip(".") or "raiz") + " não é objeto")
+    if campo not in obj:
+        raise ValueError(nome + " ausente")
+    valor = obj[campo]
+    if valor is None:
+        raise ValueError(nome + " = null")
+    if tipo is int:
+        if code(valor) is None:
+            raise ValueError(nome + " não é código numérico")
+    elif not isinstance(valor, tipo):
+        raise ValueError(nome + " com tipo " + type(valor).__name__)
+    return valor
+
+
+def _previsao(obj, endpoint):
+    por_linha = endpoint == "/Previsao/Linha"
+    try:
+        _campo(obj, "hr", "", str)
+        if por_linha:
+            grupos = _campo(obj, "ps", "", list)
+            prefixo, chave = "ps[]", "cp"
+        else:
+            parada = _campo(obj, "p", "", dict)
+            _campo(parada, "cp", "p.", int)
+            grupos = _campo(parada, "l", "p.", list)
+            prefixo, chave = "p.l[]", "cl"
+        total = 0
+        for grupo in grupos:
+            _campo(grupo, chave, prefixo + ".", int)
+            for veiculo in _campo(grupo, "vs", prefixo + ".", list):
+                _campo(veiculo, "p", prefixo + ".vs[].", int)
+                _campo(veiculo, "t", prefixo + ".vs[].", str)
+                total += 1
+        return {"quality": "forecast_ok" if total else "forecast_empty", "forecast_vehicle_count": total}
+    except ValueError as erro:
+        return {"quality": "invalid_schema", "motivo": str(erro)}
+
+
 def inspect_json(obj, endpoint):
     """Retorna None para endpoints tratados pelo analisador de posições."""
     if endpoint in CATALOG_KEYS:
@@ -69,33 +111,7 @@ def inspect_json(obj, endpoint):
         except ValueError:
             return {"quality": "invalid_schema"}
     if endpoint in ("/Previsao", "/Previsao/Linha", "/Previsao/Parada"):
-        try:
-            if not isinstance(obj, dict) or not isinstance(obj.get("hr"), str):
-                raise ValueError()
-            if endpoint == "/Previsao/Linha":
-                stops = obj.get("ps")
-                if not isinstance(stops, list):
-                    raise ValueError()
-                groups = stops
-            else:
-                stop = obj.get("p")
-                if not isinstance(stop, dict) or code(stop.get("cp")) is None:
-                    raise ValueError()
-                groups = stop.get("l")
-                if not isinstance(groups, list):
-                    raise ValueError()
-            count = 0
-            for group in groups:
-                key = "cp" if endpoint == "/Previsao/Linha" else "cl"
-                if not isinstance(group, dict) or code(group.get(key)) is None or not isinstance(group.get("vs"), list):
-                    raise ValueError()
-                for vehicle in group["vs"]:
-                    if not isinstance(vehicle, dict) or code(vehicle.get("p")) is None or not isinstance(vehicle.get("t"), str):
-                        raise ValueError()
-                    count += 1
-            return {"quality": "forecast_ok" if count else "forecast_empty", "forecast_vehicle_count": count}
-        except ValueError:
-            return {"quality": "invalid_schema"}
+        return _previsao(obj, endpoint)
     return None
 
 

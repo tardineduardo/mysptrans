@@ -13,6 +13,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 import coletar_olho_vivo as coleta
+from diagnosticar_olho_vivo import diagnosticar
 from plano_olho_vivo import ALVOS, GARAGEM, GERAL, LINHA, LOGIN, Plano, Tarefa
 from sptrans_endpoints import ENDPOINTS, KMZ_PATHS
 
@@ -74,6 +75,50 @@ class Imediato(contextlib.nullcontext):
 
 
 class TestOlhoVivo(unittest.TestCase):
+    def test_utf8_em_kmz_mantem_validacao_do_conteiner(self):
+        for ep in KMZ_PATHS:
+            for dados, esperado in [(KMZ, "kmz_container_ok"), (b"PKinvalido", "invalid_kmz"),
+                                    (b"null", "null"), (b"<html>erro</html>", "invalid_kmz")]:
+                m = {"http": 200, "headers": {"content-encoding": "UTF8"}}
+                coleta.interpretar(Tarefa(ep), m, dados)
+                self.assertEqual(m["estado"], esperado)
+        with self.assertRaises(ValueError):
+            coleta.decode_wire(b"{}", {"content-encoding": "UTF8"}, GERAL)
+
+    def test_diagnostico_sem_alterar_indice_ou_zip(self):
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()):
+            pasta = Path(temp)/"coleta"
+            reg = coleta.Registro(pasta)
+            (pasta/"plano.json").write_text("{}")
+            reg.gravar(1, Tarefa("/KMZ"), {"http": 200, "estado": "erro_leitura",
+                                           "headers": {"content-encoding": "UTF8"}}, KMZ)
+            reg.gravar(1, Tarefa(GARAGEM, {"codigoEmpresa": 600}),
+                       {"http": 500, "estado": "http_error"}, b"nao_exibir")
+            for p in [None, {"cp": 1}, {"cp": 1, "l": None}]:
+                reg.gravar(2, Tarefa("/Previsao"), {"http": 200, "estado": "invalid_schema"},
+                           json.dumps({"hr": "17:41", "p": p}).encode())
+            reg.gravar(3, Tarefa(GERAL), {"http": 200, "estado": "empty"}, b"{}")
+            reg.encerrar("concluido", Plano())
+            zipado = reg.compactar()
+            indice = pasta/"capturas.jsonl"
+            antes = indice.read_bytes()
+            for origem in (pasta, zipado):
+                with contextlib.redirect_stdout(io.StringIO()) as s:
+                    diagnosticar(origem, 2)
+                for texto in ("erro_leitura -> kmz_container_ok", "empresa=600 | 1× HTTP 500",
+                              "p = null", "p.l ausente", "p.l = null"):
+                    self.assertIn(texto, s.getvalue())
+                self.assertNotIn("nao_exibir", s.getvalue())
+                self.assertNotIn("empty", s.getvalue())
+            self.assertEqual(antes, indice.read_bytes())
+            with indice.open("ab") as f:
+                f.write(b'{"ciclo":4')
+            next((pasta/"bodies").glob("*/*.kmz")).write_bytes(b"alterado")
+            with contextlib.redirect_stdout(io.StringIO()) as s:
+                diagnosticar(pasta)
+            self.assertIn("hash divergente", s.getvalue())
+            self.assertIn("Linhas incompletas ignoradas: 1", s.getvalue())
+
     def test_alvos_candidatos_e_sobrescrita(self):
         plano = Plano()
         plano.atualizar(Tarefa("/Empresa"), EMPRESAS)

@@ -66,7 +66,7 @@ def interpretar(tarefa, m, corpo):
     if corpo is None or "estado" in m:
         return None, {}
     try:
-        dados = decode_wire(corpo, m["headers"])
+        dados = decode_wire(corpo, m["headers"], tarefa.endpoint)
         check, obj, veiculos = inspect_body(dados, tarefa.endpoint, m["http"])
     except (ValueError, OSError, EOFError, RecursionError, OverflowError, zlib.error):
         m["estado"] = "erro_leitura"

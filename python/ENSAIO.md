@@ -48,6 +48,14 @@ Com um código de empresa diferente para cada linha, são 28 tarefas por ciclo, 
 
 O coletor espaça os envios em pelo menos 0,40 s, limita a quatro requisições em andamento e não cria fila ilimitada. Esses valores são escolhas do ensaio. Respeite o limite da sua chave. O índice distingue pausa HTTP, janela perdida, falta de parâmetro, problemas de sessão e falha de transporte. Em caso de 429, a pausa geral respeita Retry-After e dura no mínimo 30 s. O programa encerra com pouca margem de disco e evita gerar o ZIP se faltar espaço.
 
+## Diagnóstico durante ou depois da execução
+
+Em outro terminal, na raiz do repositório, rode `python3 python/diagnosticar_olho_vivo.py ../responses/NOME_DA_COLETA`. Substitua o último argumento pela pasta impressa no início do teste ou pelo ZIP final. Para conferir só os dois primeiros ciclos, acrescente `--ate 2`.
+
+O comando lê o índice, agrupa posições, previsões e KMZ por parâmetro e mostra também os avisos das demais consultas. Ignora o ciclo de preparação e a última linha se estiver incompleta. O último ciclo pode estar em andamento. Não abre uma sessão na API e não altera a coleta.
+
+Para KMZ e previsões rejeitados pelo leitor anterior, o diagnóstico confere o SHA-256 e reavalia os bytes salvos. `erro_leitura -> kmz_container_ok` indica que o contêiner possui um arquivo KML, mesmo com o cabeçalho `Content-Encoding: UTF8`. Nas previsões, o motivo identifica o primeiro campo incompatível. Um campo nulo, um corpo `null` e uma lista vazia válida são resultados diferentes. Um HTTP 500 não informa quantos ônibus havia na garagem.
+
 ## Como cruzar os arquivos
 
 A saída fica em `../responses/olho_vivo_<UTC>/` e no ZIP homônimo. O diretório é separado do histórico do visualizador. O pacote contém os quatro arquivos abaixo, além dos corpos originais.
