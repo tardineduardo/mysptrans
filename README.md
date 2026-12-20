@@ -48,6 +48,22 @@ python3 mysptrans/python/run_test_posicao_linha.py 12345
 
 O último comando recebe o código interno da linha (`cl`). Os controladores executam coletas periódicas até Ctrl+C. O arquivo [`sptrans_qualidade.py`](python/sptrans_qualidade.py) coleta respostas e gera relatórios de análise.
 
+### Comparar a rede e a garagem por uma hora
+
+Na raiz de `mysptrans/`, execute:
+
+```bash
+python3 python/coletar_posicao_garagem.py
+```
+
+Escolha o código de uma empresa na lista de `/Empresa`. Se já souber o código, passe `--empresa CODIGO` para dispensar a lista. O script é independente e usa só a biblioteca padrão. Para a autenticação, aceita `--token-file CAMINHO`, a variável `SPTRANS_TOKEN` ou `sptrans_token.txt` no diretório de execução, na pasta pai do projeto, na raiz do projeto ou em `python/`, nessa ordem.
+
+A partir da seleção, o script inicia um par de consultas a cada 15 s durante 1 h (240 ciclos). As requisições são paralelas. `/Posicao` cobre a rede e `/Posicao/Garagem` usa somente `codigoEmpresa`, sem filtro de linha. O script ignora ciclos perdidos, respeita pausas da API e renova a sessão após HTTP 401. Veja os estados no terminal, inclusive `null`, `vazio` e erros.
+
+A saída padrão é `../responses/coleta_garagem_<empresa>_<UTC>/`, separada do histórico lido pelo visualizador. Use `--saida PASTA` para mudar o diretório base. Cada resposta fica em uma subpasta com o nome do coletor e o horário UTC, no arquivo `body`, sem reformatação. O índice `capturas.jsonl` relaciona o ciclo e a empresa aos caminhos, horários de início e fim, status HTTP, tamanho e SHA-256 de cada resposta recebida. Confira o estado antes de tratar um arquivo como posição válida.
+
+No fim da hora ou ao interromper com Ctrl+C, o script gera um ZIP ao lado da pasta, apenas com os dados desta execução. Para comparar prefixos, use o ciclo e confira também o horário `ta` de cada veículo. Uma falha de consulta não comprova ausência de ônibus.
+
 ## Endpoints
 
 | Método | Endpoint | Arquivo |
