@@ -86,7 +86,24 @@ def previsao_do_par(r, cl, cp, ler):
         return "par sem veículos", set()
     if diag["quality"] == "forecast_empty":
         return "vazio", set()
-    return ("só outras paradas" if chave == "cp" else "só outras linhas"), set()
+    if chave == "cp":
+        return "só outras paradas", set()
+    # Um cl diferente pode corresponder ao outro sentido do mesmo letreiro.
+    linha = r.get("linha")
+    sl = code(r.get("sl"))
+    tipos = set()
+    for g in grupos:
+        if not g["vs"]:
+            continue
+        if not linha or not g.get("c"):
+            tipos.add("outro cl")
+        elif g["c"] != linha:
+            tipos.add("outra linha")
+        elif {sl, code(g.get("sl"))} == {"1", "2"}:
+            tipos.add("sentido oposto")
+        else:
+            tipos.add("mesma linha com outro cl")
+    return " + ".join(sorted(tipos)), set()
 
 
 def cruzar_previsoes(janelas, ler):

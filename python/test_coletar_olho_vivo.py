@@ -93,7 +93,7 @@ class TestOlhoVivo(unittest.TestCase):
 
             por_linha, par, por_parada = tarefas
             esperado = {"p": {"cp": cp, "l": [{"cl": str(cl), "vs": vs}]}}
-            salvar(1, por_parada, {"p": {"cp": cp, "l": [{"cl": 832, "vs": vs}]}})
+            salvar(1, por_parada, {"p": {"cp": cp, "l": [{"c": "1018-10", "cl": 832, "vs": vs}]}})
             salvar(1, por_linha, {"ps": [{"cp": 222, "vs": vs}]})
             salvar(1, par, {"p": None})
             salvar(2, por_linha, {"ps": []})
@@ -105,13 +105,19 @@ class TestOlhoVivo(unittest.TestCase):
             salvar(4, por_linha, {"ps": []})
             salvar(5, par, esperado)
             salvar(5, por_parada, esperado)
+            salvar(6, por_linha, {"ps": [{"cp": 222, "vs": []}]})
+            salvar(6, par, {"p": None})
+            salvar(6, por_parada, {"p": {"cp": cp, "l": [
+                {"c": "701A-10", "sl": 2, "cl": 33457, "vs": vs},
+                {"c": "1018-10", "sl": 1, "cl": 832, "vs": []}]}})
             reg.encerrar("concluido", plano)
             for origem in (pasta, reg.compactar()):
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     diagnosticar(origem, previsoes=True)
                 linhas = out.getvalue()
                 self.assertIn("excluídos: 2", linhas)
-                self.assertIn("só outras paradas | só outras linhas | p = null", linhas)
+                self.assertIn("só outras paradas | outra linha | p = null", linhas)
+                self.assertIn("vazio | sentido oposto | p = null", linhas)
                 self.assertIn("vazio | par com previsão | par com previsão | prefixo em comum", linhas)
                 self.assertIn("par com previsão | par sem veículos | cp divergente", linhas)
 

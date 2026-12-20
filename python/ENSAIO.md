@@ -63,7 +63,7 @@ Execute `python3 python/diagnosticar_olho_vivo.py ../responses/NOME_DA_COLETA --
 Para cada ciclo, linha e sentido, o diagnóstico exige uma consulta de cada tipo, com os mesmos parâmetros de linha e parada onde aplicáveis. A primeira coluna de resultados procura a parada entre as previsões da linha. A segunda procura a linha entre as previsões da parada. A terceira confere ambos os códigos na resposta combinada.
 
 - `par com previsão` indica que há pelo menos um veículo para o par exato. `par sem veículos` indica que o grupo está presente, mas não lista veículos.
-- `só outras paradas` e `só outras linhas` indicam previsões que não incluem o par pedido. `vazio` indica uma resposta válida sem previsões e sem o grupo procurado.
+- `só outras paradas` indica previsões para outros pontos. Nas respostas por parada, `sentido oposto` exige o mesmo letreiro (`c`) com `sl` invertido. `outra linha` exige outro letreiro. Os grupos sem veículos não entram nessa comparação. Sem o letreiro, o diagnóstico mostra `outro cl`. `vazio` indica uma resposta válida sem previsões e sem o grupo procurado.
 - `p = null` indica ausência do objeto da parada. A causa fica em aberto. O corpo inteiro igual a `null` aparece separadamente.
 - `prefixo em comum` compara apenas os retornos com previsões no par exato. Requer o mesmo prefixo em todos esses retornos, no mínimo dois. Não exige igualdade de horário, de previsão ou de coordenadas.
 
