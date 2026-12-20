@@ -24,18 +24,18 @@ O servidor escuta somente em `127.0.0.1`. Use Ctrl+C para parar. As alterações
 
 1. No calendário, escolha o dia da coleta em São Paulo. Selecione a hora e depois a captura pelo horário exato e pelo tipo de consulta. Para usar um arquivo local, escolha **Abrir arquivo do computador**. Arquivos sem extensão, como `body` e `body_cl_123`, também funcionam.
 2. Para comparar posições no mapa, abra uma captura de `/Posicao` e selecione o letreiro em **Linha**. O mapa desenha os trajetos oficiais do GTFS e mostra os ônibus dos dois sentidos. O sentido 1 tem traço contínuo e o sentido 2, tracejado. A tabela também aceita busca por prefixo, `cl` ou terminal.
-3. Use **← Captura anterior** ou **Próxima captura →**, no teclado ou nos botões do mapa. A navegação procura a captura global anterior ou seguinte com posição válida daquela linha, pela data e hora da coleta. O centro e o zoom ficam fixos. Use **Enquadrar** para ver a linha inteira. O histórico está disponível para arquivos das pastas do repositório.
+3. Use **← Captura anterior** ou **Próxima captura →**, no teclado ou nos botões do mapa. A navegação procura a captura global anterior ou seguinte com posição válida daquela linha, pela data e hora da coleta. O centro e o zoom ficam fixos. Use **Enquadrar** para ver a linha inteira. O histórico está disponível para arquivos das pastas lidas pelo servidor.
 4. Em **Carro**, escolha um prefixo da linha na captura aberta. O mapa e a tabela ficam filtrados pelo prefixo. As setas pulam direto para as capturas com posição válida desse carro na mesma linha, em qualquer sentido. Para retomar o histórico da linha inteira, selecione **Todos os carros**.
 5. Use **Atualizar coletas** depois que os scripts salvarem novas respostas. Não há atualização automática nem consulta à SPTrans.
 6. Abra **Ver conteúdo completo** para consultar o JSON formatado ou o texto original de um erro.
 
 Ao navegar por **Carro**, o servidor mantém um índice local das aparições por linha e prefixo. A primeira busca em um intervalo ainda não indexado pode levar mais tempo. Nas seguintes, o servidor reaproveita o índice e o navegador abre somente o arquivo da captura encontrada.
 
-O seletor carrega as capturas de `../responses` a partir de `web/`. Coloque as subpastas das coletas em `responses/` na raiz do repositório, como nestes exemplos:
+O seletor carrega as capturas de `../../responses` a partir de `web/`. Essa pasta `responses/` fica ao lado de `mysptrans/`, fora do repositório. Exemplos de caminhos a partir de `web/`:
 
 ```text
-responses/posicao.py_20261120T230000000000Z_2026-11-20_20-00-00/body
-responses/posicao_linha.py_cl_123_20261120T230010000000Z_2026-11-20_20-00-10/body_cl_123
+../../responses/posicao.py_20261120T230000000000Z_2026-11-20_20-00-00/body
+../../responses/posicao_linha.py_cl_123_20261120T230010000000Z_2026-11-20_20-00-10/body_cl_123
 ```
 
 O calendário converte o timestamp UTC da pasta para o horário de São Paulo. Pastas antigas com e sem o sufixo de horário local aparecem no mesmo calendário. Quando falta o timestamp UTC, o calendário usa a data de modificação do arquivo.

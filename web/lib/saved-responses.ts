@@ -26,7 +26,7 @@ export interface ResponseFolder
 
 export function responseRoots(): string[]
 {
-  const directory = process.env.RESPONSES_DIR || '../responses';
+  const directory = process.env.RESPONSES_DIR || '../../responses';
   return [path.resolve(/* turbopackIgnore: true */ process.cwd(), directory)];
 }
 

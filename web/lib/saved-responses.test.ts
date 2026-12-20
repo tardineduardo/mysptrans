@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises
 import os from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listDayResponses, listResponseDays, listResponses, readResponse } from './saved-responses';
 
@@ -12,10 +12,31 @@ beforeEach(async () =>
 {
   root = await mkdtemp(path.join(os.tmpdir(), 'mysptrans-responses-'));
 });
-afterEach(async () => rm(root, { recursive: true, force: true }));
+afterEach(async () =>
+{
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await rm(root, { recursive: true, force: true });
+});
 
 describe('leitura local de respostas', () =>
 {
+  it('carrega por padrão as capturas da pasta responses ao lado do repositório', async () =>
+  {
+    const web = path.join(root, 'mysptrans', 'web');
+    const capture = path.join(root, 'responses', 'posicao.py_20261120T230000Z');
+    await mkdir(web, { recursive: true });
+    await mkdir(capture, { recursive: true });
+    await writeFile(path.join(capture, 'body'), '{"l":[]}');
+    vi.stubEnv('RESPONSES_DIR', '');
+    vi.spyOn(process, 'cwd').mockReturnValue(web);
+
+    expect(await listResponseDays()).toEqual(['2026-11-20']);
+    const files = await listDayResponses('2026-11-20');
+    expect(files).toHaveLength(1);
+    expect(await readResponse(files[0]?.id ?? '')).toBe('{"l":[]}');
+  });
+
   it('prefere o body original e mantém a identificação cl', async () =>
   {
     const folder = path.join(root, 'posicao_linha.py_cl_123_20261120T230000Z');

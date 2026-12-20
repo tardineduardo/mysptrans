@@ -3,14 +3,50 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseRouteColors, readLineColorCatalog } from './line-color-catalog';
 import { resolveMapLine } from './line-colors';
 import { parseSnapshot } from './positions';
 
+afterEach(() =>
+{
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
+
 describe('cores do GTFS e sentidos da Olho Vivo', () =>
 {
+  it('identifica linhas na pasta responses externa quando a pasta configurada só tem capturas por linha', async () =>
+  {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'mapa-linhas-'));
+    try
+    {
+      const web = path.join(root, 'mysptrans', 'web');
+      const custom = path.join(root, 'coleta-por-linha');
+      const capture = path.join(root, 'responses', 'posicao.py_20261120T230000Z');
+      const lineCapture = path.join(custom, 'posicao_linha.py_cl_689_20261120T230000Z');
+      await mkdir(web, { recursive: true });
+      await mkdir(capture, { recursive: true });
+      await mkdir(lineCapture, { recursive: true });
+      await writeFile(path.join(capture, 'body'), JSON.stringify({ l: [{ cl: 689, c: '701A-10', sl: 1 }] }));
+      await writeFile(path.join(lineCapture, 'body_cl_689'), '{"vs":[]}');
+      const routes = path.join(root, 'routes.txt');
+      await writeFile(routes, 'route_short_name,route_color\n701A-10,002F6C');
+      vi.stubEnv('RESPONSES_DIR', custom);
+      vi.spyOn(process, 'cwd').mockReturnValue(web);
+
+      expect(await readLineColorCatalog(routes)).toEqual({
+        colors: { '701A-10': '#002F6C' },
+        linesByCl: { '689': { code: '701A-10', direction: '1' } },
+      });
+    }
+    finally
+    {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('lê a cor por letreiro e nome da coluna, inclusive em CSV com campos entre aspas', () =>
   {
     const routes = '\uFEFFroute_color,route_long_name,route_short_name\r\n' +
