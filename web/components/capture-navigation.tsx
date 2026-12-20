@@ -20,7 +20,7 @@ type Props =
   onCapture: (file: SavedResponse, body: string, snapshot: Snapshot, dayFiles: SavedResponse[], day: string) => void;
 };
 
-const button = 'border-line focus-visible:outline-focus min-h-11 cursor-pointer rounded-sm border px-3 py-2 font-bold disabled:cursor-default disabled:opacity-50';
+const button = 'border-line focus-visible:outline-focus min-h-11 sm:min-h-9 cursor-pointer rounded-sm border px-2 py-1 text-sm font-bold disabled:cursor-default disabled:opacity-50';
 
 function cacheKey(file: SavedResponse)
 {
@@ -106,7 +106,7 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
     if (disabled || request.current || index < 0 || dayIndex < 0 || !(step === -1 ? previousAvailable : nextAvailable)) return;
     const controller = new AbortController();
     request.current = controller;
-    setFeedback({ context, pending: true, message: 'Procurando a captura…' });
+    setFeedback({ context, pending: true, message: vehiclePrefix ? 'Procurando a captura…' : 'Carregando a captura…' });
     async function openMatch(file: SavedResponse, dayFiles: SavedResponse[], date: string)
     {
       const key = cacheKey(file);
@@ -114,8 +114,11 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
       if (controller.signal.aborted) return false;
       remember(cache.current, key, capture);
       const { snapshot } = capture;
-      if (!snapshot?.isGlobalPosition || !snapshot.vehicles.some(bus =>
-        bus.line.code === routeCode && (!vehiclePrefix || bus.prefix === vehiclePrefix) &&
+      if (!snapshot?.isGlobalPosition) return false;
+      // The line history is a timeline of captures, including periods with no buses.
+      // When a specific vehicle is selected, still validate the indexed match.
+      if (vehiclePrefix && !snapshot.vehicles.some(bus =>
+        bus.line.code === routeCode && bus.prefix === vehiclePrefix &&
         bus.latitude !== null && bus.longitude !== null)) return false;
       setFeedback(null);
       onCapture(file, capture.body, snapshot, dayFiles, date);
@@ -154,8 +157,10 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
         }
       }
       const direction = step === -1 ? 'anterior' : 'seguinte';
-      const target = vehiclePrefix ? `o carro ${vehiclePrefix}` : 'esta linha';
-      setFeedback({ context, end: step, message: `Nenhuma captura ${direction} com posição para ${target}.` });
+      const message = vehiclePrefix
+        ? `Nenhuma captura ${direction} com posição para o carro ${vehiclePrefix}.`
+        : `Nenhuma captura ${direction} disponível.`;
+      setFeedback({ context, end: step, message });
     }
     catch
     {
@@ -190,7 +195,7 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
 
   if (!current?.capturedAt) return null;
   return <nav aria-label={vehiclePrefix ? `Histórico do carro ${vehiclePrefix}` : 'Histórico de posições da linha'}
-    className="border-line flex flex-wrap items-center gap-3 border-t px-5 py-3">
+    className="border-line flex flex-wrap items-center gap-2 border-b px-3 py-1">
     <button type="button" className={button} aria-keyshortcuts="ArrowLeft"
       disabled={disabled || status?.pending || !previousAvailable} onClick={() => void move(-1)}>
       <span aria-hidden="true">← </span>Captura anterior

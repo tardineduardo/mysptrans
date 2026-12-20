@@ -12,7 +12,7 @@ import mapStyles from './positions-map.module.css';
 
 const PositionsMap = dynamic(() => import('./positions-map'),
   { ssr: false, loading: () => <p className="py-12">Carregando mapa…</p> });
-const control = 'border-line bg-surface focus-visible:outline-focus min-h-11 rounded-sm border px-3 py-2 focus-visible:outline-3 focus-visible:outline-offset-2';
+const control = 'border-line bg-surface focus-visible:outline-focus min-h-11 sm:min-h-9 rounded-sm border px-2 py-1 text-sm focus-visible:outline-3 focus-visible:outline-offset-2';
 const button = control + ' cursor-pointer font-bold disabled:cursor-default disabled:opacity-50';
 const pageSize = 100;
 const emptyCatalog: LineColorCatalog = { colors: {}, linesByCl: {} };
@@ -369,18 +369,18 @@ export function ResponseDashboard()
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <section className="bg-surface border-line flex min-w-0 flex-col gap-4 rounded-lg border p-5" aria-labelledby="source-heading">
-        <h2 id="source-heading" className="font-display text-xl font-bold">Respostas salvas</h2>
-        <div className="flex min-w-0 flex-wrap items-end gap-3">
-          <label className="flex min-w-0 flex-col gap-2 font-bold">
+    <div className="flex min-w-0 flex-col gap-2">
+      <section className="bg-surface border-line flex min-w-0 flex-col gap-2 rounded-sm border p-2" aria-labelledby="source-heading">
+        <h2 id="source-heading" className="sr-only">Respostas salvas</h2>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+          <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
             Data da coleta
             <input className={control + ' font-normal'} type="date" list="capture-days" value={day}
               min={days[0]} max={days.at(-1)} disabled={days.length === 0}
               onChange={event => chooseDay(event.target.value)} />
           </label>
           <datalist id="capture-days">{days.map(value => <option key={value} value={value} />)}</datalist>
-          <label className="flex flex-col gap-2 font-bold">
+          <label className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
             Hora (São Paulo)
             <select className={control + ' font-normal'} data-history-arrows="" value={hour} disabled={loadingList || !files.length}
               onChange={event =>
@@ -392,9 +392,9 @@ export function ResponseDashboard()
               {Array.from(byHour.keys(), value => <option key={value} value={value}>{value}h</option>)}
             </select>
           </label>
-          <label className="flex w-full min-w-0 flex-col gap-2 font-bold sm:w-auto sm:min-w-48 sm:flex-1">
+          <label className="flex w-full min-w-0 flex-wrap items-center gap-2 text-sm font-medium sm:w-auto">
             Horário da captura
-            <select className={control + ' w-full min-w-0 font-normal'} data-history-arrows="" value={selectedFile}
+            <select className={control + ' w-full min-w-0 font-normal sm:w-56'} data-history-arrows="" value={selectedFile}
               onChange={event => void loadSaved(files.find(file => file.id === event.target.value))}
               disabled={loadingList || !hour}>
               <option value="">Selecione um horário</option>
@@ -404,21 +404,20 @@ export function ResponseDashboard()
           <button className={button} disabled={loadingList} onClick={() => void refresh()}>
             {loadingList ? 'Carregando…' : 'Atualizar coletas'}
           </button>
+          <label className="flex w-full min-w-0 flex-wrap items-center gap-2 text-sm sm:w-auto">
+            <span className="font-medium">Abrir arquivo do computador</span>
+            <input className="w-full min-w-0 cursor-pointer text-sm file:mr-2 file:cursor-pointer file:rounded-sm file:border file:px-2 file:py-1 sm:w-56"
+              type="file" onChange={(event) =>
+              {
+                void openLocal(event.target.files?.[0]);
+                event.target.value = '';
+              }} />
+          </label>
         </div>
         {!loadingList && !listError && !days.length &&
-          <p className="text-muted" role="status">Nenhuma coleta salva. Você também pode abrir um arquivo abaixo.</p>}
+          <p className="text-muted" role="status">Nenhuma coleta salva. Você também pode abrir um arquivo do computador.</p>}
         {!loadingList && !listError && days.length > 0 && day && !files.length &&
           <p className="text-muted" role="status">Nenhuma coleta nesta data.</p>}
-        <label className="flex flex-col gap-2">
-          <span className="font-bold">Abrir arquivo do computador</span>
-          <input className="w-full min-w-0 cursor-pointer text-sm file:mr-3 file:cursor-pointer file:rounded-sm file:border file:px-3 file:py-2"
-            type="file" onChange={(event) =>
-            {
-              void openLocal(event.target.files?.[0]);
-              event.target.value = '';
-            }} />
-        </label>
-        <p className="text-muted text-sm">Os dados vêm do arquivo escolhido. Nenhuma consulta à API da SPTrans é feita por esta página.</p>
         {listError && <p role="alert">{listError}</p>}
       </section>
 
@@ -426,23 +425,12 @@ export function ResponseDashboard()
       {error && <p role="alert">{error}</p>}
       {!loaded && !busy && !error && <p className="text-muted py-6 text-center">Abra uma resposta para visualizar os dados.</p>}
       {loaded && <>
-        <p className="text-muted text-sm break-all">{loaded.id ? 'Coleta exibida' : 'Arquivo'} · {loaded.name}</p>
+        {!snapshot?.isPosition && <p className="text-muted text-sm break-all">{loaded.id ? 'Coleta exibida' : 'Arquivo'} · {loaded.name}</p>}
         {loaded.error && <p role="alert">{loaded.error}</p>}
         {snapshot?.isPosition && <>
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {[
-              ['Ônibus no filtro', String(vehicles.length)],
-              ['Com coordenadas válidas', String(located)],
-              ['Linhas/sentidos no arquivo', String(snapshot.lines.length)],
-              ['Horário da resposta (hr)', snapshot.hour || 'Não informado'],
-            ].map(([label, value]) => <div className="bg-surface border-line rounded-md border p-4" key={label}>
-              <dt className="text-muted text-sm">{label}</dt>
-              <dd className="font-display mt-1 text-2xl font-bold">{value}</dd>
-            </div>)}
-          </dl>
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">Linha
-              <select className={control + ' min-w-0 font-normal'} data-history-arrows="" value={line} onChange={(event) =>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <label className="flex w-full min-w-0 flex-wrap items-center gap-2 text-sm font-medium sm:w-auto">Linha
+              <select className={control + ' w-full min-w-0 font-normal sm:w-56'} data-history-arrows="" value={line} onChange={(event) =>
               {
                 setLine(event.target.value);
                 setVehiclePrefix('');
@@ -453,8 +441,8 @@ export function ResponseDashboard()
                 {lineOptions.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select>
             </label>
-            {routeCode && <label className="flex min-w-0 flex-1 flex-col gap-2 font-bold">Carro
-              <select className={control + ' min-w-0 font-normal'} data-history-arrows="" value={vehiclePrefix}
+            {routeCode && <label className="flex w-full min-w-0 flex-wrap items-center gap-2 text-sm font-medium sm:w-auto">Carro
+              <select className={control + ' w-full min-w-0 font-normal sm:w-40'} data-history-arrows="" value={vehiclePrefix}
                 onChange={event =>
                 {
                   const prefix = event.target.value;
@@ -471,8 +459,8 @@ export function ResponseDashboard()
                 {vehicleOptions.map(prefix => <option key={prefix} value={prefix}>{prefix}</option>)}
               </select>
             </label>}
-            <label className="flex flex-1 flex-col gap-2 font-bold">Buscar linha ou ônibus
-              <input className={control + ' font-normal'} value={search} placeholder="Prefixo, linha, cl ou terminal"
+            <label className="flex w-full min-w-0 flex-wrap items-center gap-2 text-sm font-medium sm:w-auto">Buscar linha ou ônibus
+              <input className={control + ' w-full min-w-0 font-normal sm:w-64'} value={search} placeholder="Prefixo, linha, cl ou terminal"
                 onChange={(event) =>
                 {
                   setSearch(event.target.value);
@@ -481,18 +469,27 @@ export function ResponseDashboard()
                 }} />
             </label>
           </div>
-          {snapshot.isGlobalPosition ? <section className={mapStyles.frame} aria-labelledby="map-heading">
-            <div className={mapStyles.toolbar}>
-              <div>
-                <h2 id="map-heading" className={mapStyles.title}>Posições no arquivo</h2>
-                <p className={mapStyles.count}>São Paulo · Captura salva{snapshot.hour && ' às ' + snapshot.hour}</p>
-              </div>
-              <p className={mapStyles.count}>{onMap.toLocaleString('pt-BR')} ônibus no mapa</p>
-            </div>
+          <div className="text-muted flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-1 text-sm">
+            <p className="min-w-0 break-all">{loaded.id ? 'Coleta exibida' : 'Arquivo'} · {loaded.name}</p>
+            <dl className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {[
+                ['Ônibus no filtro', String(vehicles.length)],
+                ['Coordenadas válidas', String(located)],
+                ['Linhas/sentidos no arquivo', String(snapshot.lines.length)],
+                ['Horário da resposta (hr)', snapshot.hour || 'Não informado'],
+                ...(snapshot.isGlobalPosition ? [['Ônibus no mapa', onMap.toLocaleString('pt-BR')]] : []),
+              ].map(([label, value]) => <div className="flex items-baseline gap-1" key={label}>
+                <dt>{label}:</dt>
+                <dd className="text-ink font-semibold tabular-nums">{value}</dd>
+              </div>)}
+            </dl>
+          </div>
+          {snapshot.isGlobalPosition ? <section id="map-panel" className={mapStyles.frame} aria-labelledby="map-heading">
+            <h2 id="map-heading" className="sr-only">Posições no arquivo</h2>
             {routeCode && historyId && <CaptureNavigation files={files} days={days} day={day} selectedHour={hour} currentId={historyId}
               currentCapture={loaded} routeCode={routeCode} vehiclePrefix={vehiclePrefix}
               disabled={busy || loadingList} onCapture={showCapture} />}
-            {routeCode && search.trim() && <p className="text-muted px-5 pb-2 text-sm">
+            {routeCode && search.trim() && <p className="text-muted px-3 py-1 text-sm">
               A busca filtra a tabela. {vehiclePrefix
                 ? `O mapa mostra o carro ${vehiclePrefix}.`
                 : `O mapa mostra a linha ${routeCode} nos dois sentidos.`}
@@ -501,8 +498,8 @@ export function ResponseDashboard()
               routeColor={routeCode ? catalog?.colors[routeCode] ?? null : null} />
             {vehicles.length > located && <p className="text-muted px-5 pb-3 text-sm">{vehicles.length - located} registro(s) sem coordenadas válidas aparecem apenas na tabela.</p>}
           </section> : <p className="text-muted text-sm">Para ver o trajeto, os dois sentidos e o histórico no mapa, escolha uma captura de /Posicao.</p>}
-          <section className="bg-surface border-line min-w-0 rounded-lg border p-5" aria-labelledby="vehicles-heading">
-            <h2 id="vehicles-heading" className="font-display mb-4 text-xl font-bold">Ônibus</h2>
+          <section className="bg-surface border-line min-w-0 rounded-sm border p-3" aria-labelledby="vehicles-heading">
+            <h2 id="vehicles-heading" className="mb-2 text-base font-bold">Ônibus</h2>
             <p className="text-muted mb-3 text-sm">Captura (ta) exibida no horário de São Paulo. Sentidos: 1 principal → secundário; 2 secundário → principal.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -513,7 +510,7 @@ export function ResponseDashboard()
                     disabled={!snapshot.isGlobalPosition || bus.latitude === null || bus.longitude === null} onClick={() =>
                     {
                       setSelectedBus(bus.key);
-                      document.getElementById('map-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      document.getElementById('map-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}>{bus.prefix || 'Não informado'}</button></td>
                   <td className="p-3 whitespace-nowrap" title={[bus.line.origin, bus.line.destination].filter(Boolean).join(' → ')}>{bus.line.code || 'Não informado'}</td>
                   <td className="p-3">{bus.line.cl || 'Não informado'}</td>
@@ -534,12 +531,12 @@ export function ResponseDashboard()
             </div>
           </section>
         </>}
-        {snapshot && !snapshot.isPosition && <section className="bg-surface border-line min-w-0 rounded-lg border p-5">
-          <h2 className="font-display mb-3 text-xl font-bold">Dados recebidos</h2>
+        {snapshot && !snapshot.isPosition && <section className="bg-surface border-line min-w-0 rounded-sm border p-3">
+          <h2 className="mb-2 text-base font-bold">Dados recebidos</h2>
           <p className="text-muted mb-4">Este arquivo não tem a estrutura de posições. Listas aparecem em tabela; o conteúdo completo está abaixo.</p>
           <JsonTable data={snapshot.data} />
         </section>}
-        <details className="bg-surface border-line min-w-0 rounded-lg border p-5">
+        <details className="bg-surface border-line min-w-0 rounded-sm border p-3">
           <summary className="cursor-pointer font-bold">Ver conteúdo completo</summary>
           <pre className="mt-4 max-h-96 overflow-auto text-xs">{snapshot ? JSON.stringify(snapshot.data, null, 2) : loaded.body}</pre>
         </details>

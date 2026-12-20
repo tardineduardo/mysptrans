@@ -58,12 +58,18 @@ describe('visualização dos bodies', () =>
     await selectSaved(name);
     await screen.findByRole('heading', { name: 'Posições no arquivo' });
     expect(screen.getByTestId('map-count')).toHaveTextContent('12000');
+    expect(screen.getByText('Ônibus no filtro:').nextElementSibling).toHaveTextContent('12000');
+    expect(screen.getByText('Coordenadas válidas:').nextElementSibling).toHaveTextContent('12000');
+    expect(screen.getByText('Linhas/sentidos no arquivo:').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('Horário da resposta (hr):').nextElementSibling).toHaveTextContent('20:00');
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(101);
     fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
     expect(screen.getByText('Página 2 de 120 · 12000 registro(s)')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'Buscar linha ou ônibus' }),
       { target: { value: '11999' } });
     expect(screen.getByTestId('map-count')).toHaveTextContent('12000');
+    expect(screen.getByText('Ônibus no filtro:').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('Coordenadas válidas:').nextElementSibling).toHaveTextContent('1');
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
     expect(screen.getByText('Página 1 de 1 · 1 registro(s)')).toBeInTheDocument();
     expect(fetchMock.mock.calls.every(([url]) =>
@@ -196,6 +202,61 @@ describe('visualização dos bodies', () =>
     expect(date).toHaveValue('2026-11-21');
     expect(hour).toHaveValue('11');
     expect(screen.getByTestId('map-count')).toBe(map);
+  });
+
+  it('avança uma captura por vez mesmo sem a linha e mantém o mapa e o filtro', async () =>
+  {
+    const files = ['00:59', '01:00', '01:01', '01:02'].map((clock, index) => ({
+      id: `capture-${index}`, label: 'body', bytes: 30, modifiedAt: '',
+      capturedAt: `2026-11-21T${clock}:00.000000Z`,
+    }));
+    const group = (code: string, prefix: number) => ({ c: code, vs: [{ p: prefix, py: -23.5, px: -46.6 }] });
+    const bodies = [
+      { l: [group('701A-10', 10)] },
+      { l: [group('8000-10', 20)] },
+      { l: [] },
+      { l: [group('701A-10', 30)] },
+    ];
+    const fetchMock = vi.fn(async (url: string) =>
+    {
+      if (url === '/api/responses?calendar=days') return Response.json(['2026-11-20']);
+      if (url === '/api/responses?date=2026-11-20') return Response.json(files);
+      if (url === '/api/line-colors') return Response.json({ colors: {}, linesByCl: {} });
+      const index = files.findIndex(file => url === '/api/responses?id=' + file.id);
+      if (index >= 0) return Response.json(bodies[index]);
+      throw new Error('Requisição inesperada: ' + url);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<ResponseDashboard />);
+    await screen.findByRole('button', { name: 'Atualizar coletas' });
+    const hour = screen.getByRole('combobox', { name: 'Hora (São Paulo)' });
+    const capture = screen.getByRole('combobox', { name: 'Horário da captura' });
+    fireEvent.change(hour, { target: { value: '21' } });
+    fireEvent.change(capture, { target: { value: files[0]?.id } });
+    const line = await screen.findByRole('combobox', { name: 'Linha' });
+    fireEvent.change(line, { target: { value: '701A-10' } });
+    const map = screen.getByTestId('map-count');
+    expect(map).toHaveTextContent('1');
+
+    for (const index of [1, 2, 3])
+    {
+      fireEvent.keyDown(line, { key: 'ArrowRight' });
+      await waitFor(() => expect(capture).toHaveValue(files[index]?.id));
+      expect(hour).toHaveValue('22');
+      expect(line).toHaveValue('701A-10');
+      expect(screen.getByTestId('map-count')).toBe(map);
+      expect(map).toHaveAttribute('data-route', '701A-10');
+      expect(map).toHaveTextContent(index === 3 ? '1' : '0');
+      if (index !== 3) expect(screen.getByText('Nenhum ônibus nesta seleção.')).toBeInTheDocument();
+      expect(fetchMock.mock.calls.map(([url]) => url).filter(url => url.startsWith('/api/responses?id=')))
+        .toEqual(files.slice(0, index + 1).map(file => '/api/responses?id=' + file.id));
+    }
+
+    fireEvent.keyDown(line, { key: 'ArrowLeft' });
+    await waitFor(() => expect(capture).toHaveValue(files[2]?.id));
+    expect(map).toHaveTextContent('0');
+    expect(line).toHaveValue('701A-10');
+    expect(screen.getByRole('navigation', { name: 'Histórico de posições da linha' })).toBeInTheDocument();
   });
 
   it('isola o carro por prefixo e pula coletas sem sua posição na linha', async () =>
