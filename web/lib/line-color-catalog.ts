@@ -73,7 +73,7 @@ export async function readLineColorCatalog(
   gtfsFile = path.resolve(/* turbopackIgnore: true */ process.cwd(), '../data/gtfs/routes.txt'),
   roots = responseRoots(),
   fallbackRoots = process.env.RESPONSES_DIR
-    ? [path.resolve(/* turbopackIgnore: true */ process.cwd(), '../python/responses')]
+    ? [path.resolve(/* turbopackIgnore: true */ process.cwd(), '../responses')]
     : []): Promise<LineColorCatalog>
 {
   const [colors, defaults, local] = await Promise.all([

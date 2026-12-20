@@ -26,13 +26,8 @@ export interface ResponseFolder
 
 export function responseRoots(): string[]
 {
-  if (process.env.RESPONSES_DIR)
-  {
-    return [path.resolve(/* turbopackIgnore: true */ process.cwd(), process.env.RESPONSES_DIR)];
-  }
-  const repo = path.resolve(process.cwd(), '..');
-  return ['responses', 'python/responses', 'cpp/responses', 'typescript/responses']
-    .map((directory) => path.join(/* turbopackIgnore: true */ repo, directory));
+  const directory = process.env.RESPONSES_DIR || '../responses';
+  return [path.resolve(/* turbopackIgnore: true */ process.cwd(), directory)];
 }
 
 function inside(root: string, file: string): boolean

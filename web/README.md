@@ -31,20 +31,11 @@ O servidor escuta somente em `127.0.0.1`. Use Ctrl+C para parar. As alterações
 
 Ao navegar por **Carro**, o servidor mantém um índice local das aparições por linha e prefixo. A primeira busca em um intervalo ainda não indexado pode levar mais tempo. Nas seguintes, o servidor reaproveita o índice e o navegador abre somente o arquivo da captura encontrada.
 
-O seletor procura automaticamente estas pastas, relativas à raiz do repositório:
+O seletor carrega as capturas de `../responses` a partir de `web/`. Coloque as subpastas das coletas em `responses/` na raiz do repositório, como nestes exemplos:
 
 ```text
-responses/
-python/responses/
-cpp/responses/
-typescript/responses/
-```
-
-Cada uma deve conter as subpastas criadas pelos scripts, por exemplo:
-
-```text
-python/responses/posicao.py_20261120T230000000000Z_2026-11-20_20-00-00/body
-python/responses/posicao_linha.py_cl_123_20261120T230010000000Z_2026-11-20_20-00-10/body_cl_123
+responses/posicao.py_20261120T230000000000Z_2026-11-20_20-00-00/body
+responses/posicao_linha.py_cl_123_20261120T230010000000Z_2026-11-20_20-00-10/body_cl_123
 ```
 
 O calendário converte o timestamp UTC da pasta para o horário de São Paulo. Pastas antigas com e sem o sufixo de horário local aparecem no mesmo calendário. Quando falta o timestamp UTC, o calendário usa a data de modificação do arquivo.

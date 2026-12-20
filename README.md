@@ -12,7 +12,7 @@ npm ci
 npm run dev
 ```
 
-Abra http://localhost:3000 e escolha uma resposta salva ou um arquivo do computador. O seletor procura `responses/`, `python/responses/`, `cpp/responses/` e `typescript/responses/`. Veja [web/README.md](web/README.md) para os formatos aceitos e onde editar a interface.
+Abra http://localhost:3000 e escolha uma resposta salva ou um arquivo do computador. O seletor carrega as capturas de `responses/` na raiz do repositório (`../responses` a partir de `web/`). Veja [web/README.md](web/README.md) para os formatos aceitos e onde editar a interface.
 
 
 
