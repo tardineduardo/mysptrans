@@ -75,6 +75,46 @@ class Imediato(contextlib.nullcontext):
 
 
 class TestOlhoVivo(unittest.TestCase):
+    def test_cruzamento_por_par_sentido_e_ciclo(self):
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()):
+            pasta = Path(temp)/"coleta"
+            reg = coleta.Registro(pasta)
+            (pasta/"plano.json").write_text("{}")
+            plano = Plano()
+            tarefas = [t for t in plano.ciclo(0) if t.endpoint.startswith("/Previsao")
+                       and t.linha == "701A-10"]
+            cl, cp = 689, 380003745
+            vs = [{"p": "123", "t": "17:32"}]
+            def salvar(i, t, dados):
+                corpo = json.dumps(dict(hr="17:32", **dados)).encode()
+                meta = {"http": 200, "headers": {}}
+                coleta.interpretar(t, meta, corpo)
+                reg.gravar(i, t, meta, corpo)
+
+            por_linha, par, por_parada = tarefas
+            esperado = {"p": {"cp": cp, "l": [{"cl": str(cl), "vs": vs}]}}
+            salvar(1, por_parada, {"p": {"cp": cp, "l": [{"cl": 832, "vs": vs}]}})
+            salvar(1, por_linha, {"ps": [{"cp": 222, "vs": vs}]})
+            salvar(1, par, {"p": None})
+            salvar(2, por_linha, {"ps": []})
+            salvar(2, por_parada, esperado)
+            salvar(2, par, esperado)
+            salvar(3, por_linha, {"ps": [{"cp": str(cp), "vs": vs}]})
+            salvar(3, par, {"p": {"cp": 222, "l": [{"cl": cl, "vs": vs}]}})
+            salvar(3, por_parada, {"p": {"cp": cp, "l": [{"cl": cl, "vs": []}]}})
+            salvar(4, por_linha, {"ps": []})
+            salvar(5, par, esperado)
+            salvar(5, por_parada, esperado)
+            reg.encerrar("concluido", plano)
+            for origem in (pasta, reg.compactar()):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    diagnosticar(origem, previsoes=True)
+                linhas = out.getvalue()
+                self.assertIn("excluídos: 2", linhas)
+                self.assertIn("só outras paradas | só outras linhas | p = null", linhas)
+                self.assertIn("vazio | par com previsão | par com previsão | prefixo em comum", linhas)
+                self.assertIn("par com previsão | par sem veículos | cp divergente", linhas)
+
     def test_utf8_em_kmz_mantem_validacao_do_conteiner(self):
         for ep in KMZ_PATHS:
             for dados, esperado in [(KMZ, "kmz_container_ok"), (b"PKinvalido", "invalid_kmz"),

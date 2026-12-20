@@ -56,6 +56,19 @@ O comando lê o índice, agrupa posições, previsões e KMZ por parâmetro e mo
 
 Para KMZ e previsões rejeitados pelo leitor anterior, o diagnóstico confere o SHA-256 e reavalia os bytes salvos. `erro_leitura -> kmz_container_ok` indica que o contêiner possui um arquivo KML, mesmo com o cabeçalho `Content-Encoding: UTF8`. Nas previsões, o motivo identifica o primeiro campo incompatível. Um campo nulo, um corpo `null` e uma lista vazia válida são resultados diferentes. Um HTTP 500 não informa quantos ônibus havia na garagem.
 
+### O mesmo ônibus recebeu previsão para o mesmo ponto?
+
+Execute `python3 python/diagnosticar_olho_vivo.py ../responses/NOME_DA_COLETA --previsoes` na pasta do projeto. Também funciona com o ZIP. Para reproduzir uma janela inicial, use, por exemplo, `--ate 60`.
+
+Para cada ciclo, linha e sentido, o diagnóstico exige uma consulta de cada tipo, com os mesmos parâmetros de linha e parada onde aplicáveis. A primeira coluna de resultados procura a parada entre as previsões da linha. A segunda procura a linha entre as previsões da parada. A terceira confere ambos os códigos na resposta combinada.
+
+- `par com previsão` indica que há pelo menos um veículo para o par exato. `par sem veículos` indica que o grupo está presente, mas não lista veículos.
+- `só outras paradas` e `só outras linhas` indicam previsões que não incluem o par pedido. `vazio` indica uma resposta válida sem previsões e sem o grupo procurado.
+- `p = null` indica ausência do objeto da parada. A causa fica em aberto. O corpo inteiro igual a `null` aparece separadamente.
+- `prefixo em comum` compara apenas os retornos com previsões no par exato. Requer o mesmo prefixo em todos esses retornos, no mínimo dois. Não exige igualdade de horário, de previsão ou de coordenadas.
+
+Os totais são ciclos observados. Uma mesma atualização pode se repetir em vários ciclos. As consultas de um ciclo são sequenciais no agendamento e podem refletir atualizações distintas.
+
 ## Como cruzar os arquivos
 
 A saída fica em `../responses/olho_vivo_<UTC>/` e no ZIP homônimo. O diretório é separado do histórico do visualizador. O pacote contém os quatro arquivos abaixo, além dos corpos originais.
