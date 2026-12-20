@@ -4,27 +4,35 @@
 - [`data/gtfs/`](data/gtfs/): dados de linhas, trajetos e paradas.
 - [`web/`](web/): interface para visualizar os bodies salvos pelos scripts.
 
-## Visualizador
+## Visualizador: instalação
 
-Com Node.js 24, execute na raiz do repositório:
+1. Clone o repositório:
 
-```bash
-cd web
-npm ci
-npm run dev
-```
+   ```bash
+   git clone https://github.com/tardineduardo/mysptrans.git
+   ```
 
-Abra http://localhost:3000.
+2. Baixe o ZIP de responses já compartilhado com o grupo: **(link a inserir)**.
 
-Extraia o arquivo ZIP já compartilhado com o grupo de modo que `responses/` fique **ao lado do repositório**, e não dentro dele:
+   O ZIP contém vários dias de coleta. São aproximadamente **3 GB compactados e quase 20 GB após a extração**. Reserve pelo menos 30 GB livres para acomodar o ZIP, os arquivos extraídos e o projeto.
 
-```text
-pasta-pai/
-├── mysptrans/
-└── responses/
-```
+3. Extraia o ZIP de modo que a pasta `responses/` fique ao lado de `mysptrans/`:
 
-**ZIP de responses:** (link a inserir)
+   ```text
+   pasta-pai/
+   ├── mysptrans/
+   └── responses/
+   ```
+
+4. Com Node.js 24 instalado, execute:
+
+   ```bash
+   cd mysptrans/web
+   npm ci
+   npm run dev
+   ```
+
+5. Abra http://localhost:3000.
 
 O visualizador lê `../../responses` a partir de `web/`. Veja [web/README.md](web/README.md).
 

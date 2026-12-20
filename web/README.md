@@ -15,7 +15,7 @@ Abra http://localhost:3000.
 
 ## Arquivos
 
-Extraia o ZIP de responses compartilhado com o grupo (veja o [README principal](../README.md#visualizador)). A pasta `responses/` deve ficar ao lado de `mysptrans/`, no caminho padrão `../../responses` a partir de `web/`.
+Siga o passo a passo de instalação no [README principal](../README.md#visualizador-instalação). O ZIP de responses contém vários dias de coleta: cerca de 3 GB compactados e quase 20 GB extraídos. Reserve pelo menos 30 GB livres. A pasta `responses/` deve ficar ao lado de `mysptrans/`, no caminho padrão `../../responses` a partir de `web/`.
 
 Para usar outra pasta, configure `RESPONSES_DIR` em `.env.local`:
 
