@@ -58,12 +58,18 @@ describe('visualização dos bodies', () =>
     await selectSaved(name);
     await screen.findByRole('heading', { name: 'Posições no arquivo' });
     expect(screen.getByTestId('map-count')).toHaveTextContent('12000');
+    expect(screen.getByText('Ônibus no filtro:').nextElementSibling).toHaveTextContent('12000');
+    expect(screen.getByText('Coordenadas válidas:').nextElementSibling).toHaveTextContent('12000');
+    expect(screen.getByText('Linhas/sentidos no arquivo:').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('Horário da resposta (hr):').nextElementSibling).toHaveTextContent('20:00');
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(101);
     fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
     expect(screen.getByText('Página 2 de 120 · 12000 registro(s)')).toBeInTheDocument();
     fireEvent.change(screen.getByRole('textbox', { name: 'Buscar linha ou ônibus' }),
       { target: { value: '11999' } });
     expect(screen.getByTestId('map-count')).toHaveTextContent('12000');
+    expect(screen.getByText('Ônibus no filtro:').nextElementSibling).toHaveTextContent('1');
+    expect(screen.getByText('Coordenadas válidas:').nextElementSibling).toHaveTextContent('1');
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(2);
     expect(screen.getByText('Página 1 de 1 · 1 registro(s)')).toBeInTheDocument();
     expect(fetchMock.mock.calls.every(([url]) =>

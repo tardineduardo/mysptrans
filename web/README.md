@@ -2,7 +2,7 @@
 
 Interface React para visualizar os `body` já salvos pelos scripts do mysptrans. Não faz consultas à API da SPTrans e não precisa do token.
 
-A interface foi adaptada a partir do [Observatório](https://github.com/42SP-Transcendence/transcendence), commit [80077b4](https://github.com/42SP-Transcendence/transcendence/commit/80077b40f9dc60b325104657d709747151df72df). O visualizador ocupa a largura disponível e não exibe cabeçalho institucional, título de apresentação, menu de autenticação ou rodapé. É independente do site original.
+A interface foi adaptada a partir do [Observatório](https://github.com/42SP-Transcendence/transcendence), commit [80077b4](https://github.com/42SP-Transcendence/transcendence/commit/80077b40f9dc60b325104657d709747151df72df). O visualizador ocupa a largura disponível, usa tema claro, mantém controles e indicadores compactos acima do mapa e não exibe cabeçalho institucional, título de apresentação, menu de autenticação ou rodapé. É independente do site original.
 
 ## Executar
 

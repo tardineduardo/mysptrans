@@ -20,7 +20,7 @@ type Props =
   onCapture: (file: SavedResponse, body: string, snapshot: Snapshot, dayFiles: SavedResponse[], day: string) => void;
 };
 
-const button = 'border-line focus-visible:outline-focus min-h-11 cursor-pointer rounded-sm border px-3 py-2 font-bold disabled:cursor-default disabled:opacity-50';
+const button = 'border-line focus-visible:outline-focus min-h-11 sm:min-h-9 cursor-pointer rounded-sm border px-2 py-1 text-sm font-bold disabled:cursor-default disabled:opacity-50';
 
 function cacheKey(file: SavedResponse)
 {
@@ -195,7 +195,7 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
 
   if (!current?.capturedAt) return null;
   return <nav aria-label={vehiclePrefix ? `Histórico do carro ${vehiclePrefix}` : 'Histórico de posições da linha'}
-    className="border-line flex flex-wrap items-center gap-3 border-t px-5 py-3">
+    className="border-line flex flex-wrap items-center gap-2 border-b px-3 py-1">
     <button type="button" className={button} aria-keyshortcuts="ArrowLeft"
       disabled={disabled || status?.pending || !previousAvailable} onClick={() => void move(-1)}>
       <span aria-hidden="true">← </span>Captura anterior

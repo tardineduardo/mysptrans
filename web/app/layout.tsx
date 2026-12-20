@@ -36,7 +36,7 @@ export const metadata: Metadata = {
  */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${archivo.variable} ${atkinson.variable} ${doto.variable}`}>
+    <html lang="pt-BR" data-theme="light" className={`${archivo.variable} ${atkinson.variable} ${doto.variable}`}>
       <body className="bg-bg text-ink flex min-h-dvh flex-col font-sans antialiased">
         <a
           href="#conteudo"
