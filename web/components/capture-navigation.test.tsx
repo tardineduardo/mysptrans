@@ -44,7 +44,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('histórico da linha', () =>
 {
-  it('respeita a ordem da captura, pula lacunas e reaproveita os bodies ao voltar', async () =>
+  it('respeita a ordem da captura, inclui lacunas sem ônibus e reaproveita os bodies ao voltar', async () =>
   {
     const fetchMock = vi.fn(async (url: string) => new Response(url.endsWith('=latest') ? body : '{"l":[]}'));
     vi.stubGlobal('fetch', fetchMock);
@@ -57,8 +57,14 @@ describe('histórico da linha', () =>
     fireEvent.keyDown(window, { key: 'ArrowRight', ctrlKey: true });
     expect(fetchMock).not.toHaveBeenCalled();
     fireEvent.keyDown(screen.getByRole('combobox', { name: 'Linha' }), { key: 'ArrowRight' });
+    await screen.findByText('gap');
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/responses?id=gap']);
+    expect(screen.getByRole('button', { name: 'Próxima captura' })).toBeEnabled();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
     await screen.findByText('latest');
     expect(screen.getByRole('button', { name: 'Próxima captura' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Captura anterior' }));
+    await screen.findByText('gap');
     fireEvent.click(screen.getByRole('button', { name: 'Captura anterior' }));
     await screen.findByText('first');
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/responses?id=gap', '/api/responses?id=latest']);

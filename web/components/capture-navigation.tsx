@@ -106,7 +106,7 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
     if (disabled || request.current || index < 0 || dayIndex < 0 || !(step === -1 ? previousAvailable : nextAvailable)) return;
     const controller = new AbortController();
     request.current = controller;
-    setFeedback({ context, pending: true, message: 'Procurando a captura…' });
+    setFeedback({ context, pending: true, message: vehiclePrefix ? 'Procurando a captura…' : 'Carregando a captura…' });
     async function openMatch(file: SavedResponse, dayFiles: SavedResponse[], date: string)
     {
       const key = cacheKey(file);
@@ -114,8 +114,11 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
       if (controller.signal.aborted) return false;
       remember(cache.current, key, capture);
       const { snapshot } = capture;
-      if (!snapshot?.isGlobalPosition || !snapshot.vehicles.some(bus =>
-        bus.line.code === routeCode && (!vehiclePrefix || bus.prefix === vehiclePrefix) &&
+      if (!snapshot?.isGlobalPosition) return false;
+      // The line history is a timeline of captures, including periods with no buses.
+      // When a specific vehicle is selected, still validate the indexed match.
+      if (vehiclePrefix && !snapshot.vehicles.some(bus =>
+        bus.line.code === routeCode && bus.prefix === vehiclePrefix &&
         bus.latitude !== null && bus.longitude !== null)) return false;
       setFeedback(null);
       onCapture(file, capture.body, snapshot, dayFiles, date);
@@ -154,8 +157,10 @@ export function CaptureNavigation({ day, selectedHour, days, files, currentId, c
         }
       }
       const direction = step === -1 ? 'anterior' : 'seguinte';
-      const target = vehiclePrefix ? `o carro ${vehiclePrefix}` : 'esta linha';
-      setFeedback({ context, end: step, message: `Nenhuma captura ${direction} com posição para ${target}.` });
+      const message = vehiclePrefix
+        ? `Nenhuma captura ${direction} com posição para o carro ${vehiclePrefix}.`
+        : `Nenhuma captura ${direction} disponível.`;
+      setFeedback({ context, end: step, message });
     }
     catch
     {
