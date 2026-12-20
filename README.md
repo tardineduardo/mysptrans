@@ -38,6 +38,8 @@ O visualizador lê `../../responses` a partir de `web/`. Veja [web/README.md](we
 
 ## Scripts
 
+Para testar os 23 caminhos do Olho Vivo por uma hora com 701A-10, 1018-10 e 6022-10, execute `python3 python/coletar_olho_vivo.py` na raiz do projeto. O [guia do ensaio](python/ENSAIO.md) explica os parâmetros, a cadência, o cruzamento e o ZIP em `../responses/`.
+
 Os scripts usam Python 3.9+, leem o token de `sptrans_token.txt` e gravam `responses/` no diretório de execução. Para salvar diretamente na pasta externa, execute os comandos abaixo a partir da pasta pai de `mysptrans/` e mantenha o token nessa pasta.
 
 ```bash
