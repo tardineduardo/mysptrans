@@ -4,9 +4,6 @@ import type { Metadata } from 'next';
 import { Archivo, Atkinson_Hyperlegible, Doto } from 'next/font/google';
 import type { ReactNode } from 'react';
 
-import { SiteFooter } from '../components/site-footer';
-import { SiteHeader } from '../components/site-header';
-
 const archivo = Archivo({
   subsets: ['latin'],
   axes: ['wdth'],
@@ -30,12 +27,12 @@ const doto = Doto({
 });
 
 export const metadata: Metadata = {
-  title: 'Observatório',
-  description: 'Citizen observatory for São Paulo buses.',
+  title: 'mysptrans',
+  description: 'Visualizador de respostas salvas da SPTrans.',
 };
 
 /**
- * Root layout shared by every page: design system fonts and colors, skip link, header, main landmark and footer.
+ * Shared fonts, colors, skip link and main landmark.
  */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -47,11 +44,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         >
           Pular para o conteúdo
         </a>
-        <SiteHeader />
         <main id="conteudo" tabIndex={-1} className="flex flex-1 flex-col focus:outline-none">
           {children}
         </main>
-        <SiteFooter />
       </body>
     </html>
   );

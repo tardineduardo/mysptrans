@@ -2,7 +2,7 @@
 
 Interface React para visualizar os `body` já salvos pelos scripts do mysptrans. Não faz consultas à API da SPTrans e não precisa do token.
 
-A identidade visual, cabeçalho, rodapé, menu móvel e telas de autenticação foram copiados do [Observatório](https://github.com/42SP-Transcendence/transcendence), commit [80077b4](https://github.com/42SP-Transcendence/transcendence/commit/80077b40f9dc60b325104657d709747151df72df), consultado em 20/11/2026. A página inicial foi adaptada para visualizar as respostas salvas. É uma cópia independente; mudanças futuras na origem não são sincronizadas automaticamente.
+A interface foi adaptada a partir do [Observatório](https://github.com/42SP-Transcendence/transcendence), commit [80077b4](https://github.com/42SP-Transcendence/transcendence/commit/80077b40f9dc60b325104657d709747151df72df). O visualizador ocupa a largura disponível e não exibe cabeçalho institucional, título de apresentação, menu de autenticação ou rodapé. É independente do site original.
 
 ## Executar
 
@@ -87,7 +87,7 @@ Os campos seguem a [documentação oficial do Olho Vivo](https://www.sptrans.com
 | `lib/saved-responses.ts` | Busca e leitura dos bodies no servidor |
 | `app/api/responses/route.ts` | Endpoint local de arquivos, sem chamada à SPTrans |
 | `app/layout.tsx` | Estrutura comum |
-| `components/site-header.tsx` e `components/site-footer.tsx` | Cabeçalho e rodapé |
+| `components/site-header.tsx` e `components/site-footer.tsx` | Componentes legados, não usados pelo layout |
 | `app/globals.css` e `app/tokens.css` | Tailwind e identidade visual |
 
 O frontend usa Next.js App Router, React e TypeScript. As dependências compartilhadas da origem foram copiadas para dentro de `web/`, dispensando o monorepositório, pnpm e Docker. Next.js e sua configuração ESLint foram atualizados de 16.4.4 para 16.4.6 após o aviso de segurança durante a verificação.
@@ -108,7 +108,7 @@ O valor deve ser a origem do servidor, sem `/api`. Reinicie `npm run dev` depois
 
 Em HTTP local, use o backend em desenvolvimento: em produção ele usa cookies `Secure`, que exigem HTTPS. A variável não inicia o backend nem cria o banco de dados.
 
-O rodapé mantém os links `/privacidade` e `/termos` da origem, mas essas páginas ainda não existem na versão copiada e retornam 404.
+Os links institucionais não aparecem no visualizador. As telas de autenticação permanecem acessíveis apenas pelos endereços diretos.
 
 ## Verificar
 

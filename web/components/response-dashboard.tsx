@@ -369,9 +369,9 @@ export function ResponseDashboard()
   }
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
-      <section className="bg-surface border-line flex min-w-0 flex-col gap-4 rounded-lg border p-5" aria-labelledby="source-heading">
-        <h2 id="source-heading" className="font-display text-xl font-bold">Respostas salvas</h2>
+    <div className="flex min-w-0 flex-col gap-3">
+      <section className="bg-surface border-line flex min-w-0 flex-col gap-3 rounded-sm border p-3" aria-labelledby="source-heading">
+        <h2 id="source-heading" className="sr-only">Respostas salvas</h2>
         <div className="flex min-w-0 flex-wrap items-end gap-3">
           <label className="flex min-w-0 flex-col gap-2 font-bold">
             Data da coleta
@@ -404,21 +404,20 @@ export function ResponseDashboard()
           <button className={button} disabled={loadingList} onClick={() => void refresh()}>
             {loadingList ? 'Carregando…' : 'Atualizar coletas'}
           </button>
+          <label className="flex w-full min-w-0 flex-col gap-2 lg:w-64">
+            <span className="font-bold">Abrir arquivo do computador</span>
+            <input className="w-full min-w-0 cursor-pointer text-sm file:mr-3 file:cursor-pointer file:rounded-sm file:border file:px-3 file:py-2"
+              type="file" onChange={(event) =>
+              {
+                void openLocal(event.target.files?.[0]);
+                event.target.value = '';
+              }} />
+          </label>
         </div>
         {!loadingList && !listError && !days.length &&
-          <p className="text-muted" role="status">Nenhuma coleta salva. Você também pode abrir um arquivo abaixo.</p>}
+          <p className="text-muted" role="status">Nenhuma coleta salva. Você também pode abrir um arquivo do computador.</p>}
         {!loadingList && !listError && days.length > 0 && day && !files.length &&
           <p className="text-muted" role="status">Nenhuma coleta nesta data.</p>}
-        <label className="flex flex-col gap-2">
-          <span className="font-bold">Abrir arquivo do computador</span>
-          <input className="w-full min-w-0 cursor-pointer text-sm file:mr-3 file:cursor-pointer file:rounded-sm file:border file:px-3 file:py-2"
-            type="file" onChange={(event) =>
-            {
-              void openLocal(event.target.files?.[0]);
-              event.target.value = '';
-            }} />
-        </label>
-        <p className="text-muted text-sm">Os dados vêm do arquivo escolhido. Nenhuma consulta à API da SPTrans é feita por esta página.</p>
         {listError && <p role="alert">{listError}</p>}
       </section>
 
@@ -429,15 +428,15 @@ export function ResponseDashboard()
         <p className="text-muted text-sm break-all">{loaded.id ? 'Coleta exibida' : 'Arquivo'} · {loaded.name}</p>
         {loaded.error && <p role="alert">{loaded.error}</p>}
         {snapshot?.isPosition && <>
-          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <dl className="bg-surface border-line grid grid-cols-2 gap-x-4 gap-y-2 rounded-sm border p-3 lg:grid-cols-4">
             {[
               ['Ônibus no filtro', String(vehicles.length)],
               ['Com coordenadas válidas', String(located)],
               ['Linhas/sentidos no arquivo', String(snapshot.lines.length)],
               ['Horário da resposta (hr)', snapshot.hour || 'Não informado'],
-            ].map(([label, value]) => <div className="bg-surface border-line rounded-md border p-4" key={label}>
+            ].map(([label, value]) => <div className="min-w-0" key={label}>
               <dt className="text-muted text-sm">{label}</dt>
-              <dd className="font-display mt-1 text-2xl font-bold">{value}</dd>
+              <dd className="text-lg font-bold tabular-nums">{value}</dd>
             </div>)}
           </dl>
           <div className="flex flex-col gap-3 sm:flex-row">
@@ -484,8 +483,7 @@ export function ResponseDashboard()
           {snapshot.isGlobalPosition ? <section className={mapStyles.frame} aria-labelledby="map-heading">
             <div className={mapStyles.toolbar}>
               <div>
-                <h2 id="map-heading" className={mapStyles.title}>Posições no arquivo</h2>
-                <p className={mapStyles.count}>São Paulo · Captura salva{snapshot.hour && ' às ' + snapshot.hour}</p>
+                <h2 id="map-heading" className="text-base font-bold">Posições no arquivo</h2>
               </div>
               <p className={mapStyles.count}>{onMap.toLocaleString('pt-BR')} ônibus no mapa</p>
             </div>
@@ -501,8 +499,8 @@ export function ResponseDashboard()
               routeColor={routeCode ? catalog?.colors[routeCode] ?? null : null} />
             {vehicles.length > located && <p className="text-muted px-5 pb-3 text-sm">{vehicles.length - located} registro(s) sem coordenadas válidas aparecem apenas na tabela.</p>}
           </section> : <p className="text-muted text-sm">Para ver o trajeto, os dois sentidos e o histórico no mapa, escolha uma captura de /Posicao.</p>}
-          <section className="bg-surface border-line min-w-0 rounded-lg border p-5" aria-labelledby="vehicles-heading">
-            <h2 id="vehicles-heading" className="font-display mb-4 text-xl font-bold">Ônibus</h2>
+          <section className="bg-surface border-line min-w-0 rounded-sm border p-3" aria-labelledby="vehicles-heading">
+            <h2 id="vehicles-heading" className="mb-2 text-base font-bold">Ônibus</h2>
             <p className="text-muted mb-3 text-sm">Captura (ta) exibida no horário de São Paulo. Sentidos: 1 principal → secundário; 2 secundário → principal.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -534,12 +532,12 @@ export function ResponseDashboard()
             </div>
           </section>
         </>}
-        {snapshot && !snapshot.isPosition && <section className="bg-surface border-line min-w-0 rounded-lg border p-5">
-          <h2 className="font-display mb-3 text-xl font-bold">Dados recebidos</h2>
+        {snapshot && !snapshot.isPosition && <section className="bg-surface border-line min-w-0 rounded-sm border p-3">
+          <h2 className="mb-2 text-base font-bold">Dados recebidos</h2>
           <p className="text-muted mb-4">Este arquivo não tem a estrutura de posições. Listas aparecem em tabela; o conteúdo completo está abaixo.</p>
           <JsonTable data={snapshot.data} />
         </section>}
-        <details className="bg-surface border-line min-w-0 rounded-lg border p-5">
+        <details className="bg-surface border-line min-w-0 rounded-sm border p-3">
           <summary className="cursor-pointer font-bold">Ver conteúdo completo</summary>
           <pre className="mt-4 max-h-96 overflow-auto text-xs">{snapshot ? JSON.stringify(snapshot.data, null, 2) : loaded.body}</pre>
         </details>
